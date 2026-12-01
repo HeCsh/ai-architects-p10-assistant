@@ -4,178 +4,193 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Your Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
 <style>
+  /* A switchboard, not a chatbot. Every helper is a line on the board. A
+     question comes in, one line gets patched, its lamp lights. The lamp and
+     the patch rule are the only loud things on the page; everything else
+     stays quiet so the decision is what you notice. */
   :root{
-    --bg:#0b1020; --panel:#141a2e; --edge:#243050; --text:#e8ecf7;
-    --dim:#8c97b5; --glow:#4da3ff; --good:#3ddc97; --warn:#ffb020;
+    --board:#D9DCD4;      /* stone with a green cast, the panel itself */
+    --panel:#EFF1EC;      /* the lighter inset where the log sits */
+    --ink:#1C211D;
+    --soft:#6B7268;
+    --rule:#C2C7BC;
+    --live:#0E6E57;       /* line open */
+    --dead:#A8AFA4;       /* line closed */
+    --flag:#9A5B20;       /* nothing to patch */
   }
   *{box-sizing:border-box}
+  html,body{margin:0}
   body{
-    margin:0; min-height:100vh; background:
-      radial-gradient(1000px 500px at 50% -10%, #1b2748 0%, transparent 60%), var(--bg);
-    color:var(--text); font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-    display:flex; flex-direction:column; align-items:center; padding:24px 16px 40px;
+    background:var(--board); color:var(--ink);
+    font-family:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
+    font-size:16px; line-height:1.55;
+    padding:40px 20px 56px;
   }
-  h1{font-size:19px; margin:0 0 2px; letter-spacing:.2px}
-  .sub{color:var(--dim); font-size:13px; margin-bottom:20px}
-  .wrap{width:100%; max-width:760px}
+  .sheet{max-width:680px; margin:0 auto}
 
-  /* the bubble */
-  .orb{
-    width:92px; height:92px; margin:0 auto 18px; border-radius:50%;
-    background:radial-gradient(circle at 35% 30%, #7ec4ff, #2f6fd0 55%, #15356b);
-    box-shadow:0 0 0 1px #3b5party, 0 0 44px rgba(77,163,255,.45);
-    display:flex; align-items:center; justify-content:center; font-size:34px;
-    cursor:pointer; transition:transform .2s, box-shadow .3s;
+  header{
+    display:flex; align-items:baseline; justify-content:space-between;
+    gap:16px; padding-bottom:14px; border-bottom:1px solid var(--rule); margin-bottom:22px;
   }
-  .orb:hover{transform:scale(1.05)}
-  .orb.busy{animation:pulse 1.1s ease-in-out infinite}
-  @keyframes pulse{0%,100%{box-shadow:0 0 30px rgba(77,163,255,.35)}50%{box-shadow:0 0 60px rgba(77,163,255,.8)}}
+  h1{font-size:22px; font-weight:600; margin:0; letter-spacing:-.01em}
+  header p{margin:0; font-size:14px; color:var(--soft)}
 
-  /* the bots */
-  .bots{display:flex; flex-wrap:wrap; gap:7px; justify-content:center; margin-bottom:18px}
-  .bot{
-    display:flex; align-items:center; gap:6px; padding:6px 11px; border-radius:999px;
-    background:var(--panel); border:1px solid var(--edge); font-size:12.5px; color:var(--dim);
-    transition:all .25s;
+  /* the board */
+  .board{
+    display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr));
+    gap:1px; background:var(--rule); border:1px solid var(--rule); margin-bottom:26px;
   }
-  .bot.lit{
-    color:#fff; border-color:var(--glow); background:#1d3straight;
-    background:#1b2d52; box-shadow:0 0 18px rgba(77,163,255,.55); transform:translateY(-2px);
+  .line{
+    display:flex; align-items:center; gap:9px;
+    background:var(--board); padding:9px 11px; font-size:14px; color:var(--soft);
+    transition:background .18s, color .18s;
   }
-  .bot .dot{width:6px;height:6px;border-radius:50%;background:#394straight;background:#39456b}
-  .bot.lit .dot{background:var(--glow); box-shadow:0 0 8px var(--glow)}
+  .lamp{
+    width:8px; height:8px; border-radius:50%; background:var(--dead);
+    flex:none; transition:background .18s, transform .18s;
+  }
+  .line.open{background:var(--panel); color:var(--ink); font-weight:500}
+  .line.open .lamp{background:var(--live); transform:scale(1.25)}
 
-  /* the chat */
-  .chat{
-    background:var(--panel); border:1px solid var(--edge); border-radius:16px;
-    padding:14px; min-height:240px; max-height:48vh; overflow-y:auto; margin-bottom:12px;
+  /* the log */
+  .log{
+    background:var(--panel); border:1px solid var(--rule); padding:20px;
+    min-height:260px; max-height:46vh; overflow-y:auto; margin-bottom:16px;
   }
-  .msg{margin-bottom:14px}
-  .me{text-align:right}
-  .me span{
-    display:inline-block; background:#2b58a8; padding:8px 13px; border-radius:14px 14px 3px 14px;
-    max-width:80%; text-align:left;
-  }
-  .bubble{
-    background:#1a2240; border:1px solid var(--edge); padding:10px 13px;
-    border-radius:14px 14px 14px 3px; display:inline-block; max-width:88%; white-space:pre-wrap;
-  }
-  /* the line that shows the choice. this is the point of the demo. */
-  .pick{
-    font-size:12px; color:var(--glow); margin-bottom:5px; display:flex; align-items:center; gap:6px;
-  }
-  .pick.none{color:var(--warn)}
-  .pick b{font-weight:600}
-  .why{color:var(--dim); font-style:italic}
-  .art{max-width:190px; border-radius:10px; margin-top:9px; display:block}
-  audio{margin-top:9px; width:230px; height:32px}
+  .turn{margin-bottom:22px}
+  .turn:last-child{margin-bottom:0}
+  .said{font-size:14px; color:var(--soft); margin-bottom:9px}
+  .said b{color:var(--ink); font-weight:500}
 
-  /* the input */
-  .ask{display:flex; gap:8px}
+  /* the patch: a rule drawn from the label across the page. the one moment
+     of motion on the page, and it answers something the person just did. */
+  .patch{display:flex; align-items:center; gap:10px; margin:0 0 9px}
+  .patch span{font-size:13px; color:var(--live); font-weight:500; white-space:nowrap}
+  .patch i{font-style:normal; font-size:13px; color:var(--soft)}
+  .patch .wire{
+    height:1px; background:var(--live); flex:1; transform-origin:left;
+    animation:draw .32s ease-out both;
+  }
+  .patch.nothing span{color:var(--flag)}
+  .patch.nothing .wire{background:var(--flag); opacity:.5}
+  @keyframes draw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  @media (prefers-reduced-motion:reduce){ .patch .wire{animation:none} }
+
+  .reply{white-space:pre-wrap}
+  .reply img{max-width:170px; margin-top:12px; display:block; border:1px solid var(--rule)}
+  .reply audio{margin-top:12px; width:100%; max-width:280px; height:34px}
+
+  /* asking */
+  form{display:flex; gap:8px; margin-bottom:18px}
   input[type=text]{
-    flex:1; padding:12px 15px; border-radius:999px; border:1px solid var(--edge);
-    background:#0f1526; color:var(--text); font-size:15px; outline:none;
+    flex:1; font:inherit; font-size:15px; padding:11px 14px;
+    border:1px solid var(--rule); background:var(--panel); color:var(--ink);
   }
-  input[type=text]:focus{border-color:var(--glow)}
+  input[type=text]:focus{outline:2px solid var(--live); outline-offset:-1px}
   button{
-    padding:12px 18px; border-radius:999px; border:0; background:var(--glow); color:#06142c;
-    font-weight:700; cursor:pointer; font-size:14px;
+    font:inherit; font-size:15px; font-weight:500; padding:11px 20px; cursor:pointer;
+    border:1px solid var(--ink); background:var(--ink); color:var(--panel);
   }
-  button:disabled{opacity:.5; cursor:default}
-  .mic{background:#243050; color:var(--text); padding:12px 14px}
-  .mic.on{background:#c0392b; color:#fff}
+  button:disabled{opacity:.45; cursor:default}
+  button.quiet{background:transparent; color:var(--ink); border-color:var(--rule); padding:11px 14px}
+  button.quiet[aria-pressed=true]{background:var(--live); border-color:var(--live); color:#fff}
+  button:focus-visible, .ask:focus-visible{outline:2px solid var(--live); outline-offset:2px}
 
-  .tries{margin-top:13px; display:flex; flex-wrap:wrap; gap:6px; justify-content:center}
-  .try{
-    font-size:12px; padding:5px 11px; border-radius:999px; cursor:pointer;
-    background:#161d33; border:1px solid var(--edge); color:var(--dim);
+  .examples{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:28px}
+  .ask{
+    font:inherit; font-size:13.5px; color:var(--soft); background:none;
+    border:1px solid var(--rule); padding:5px 11px; cursor:pointer;
   }
-  .try:hover{color:#fff; border-color:var(--glow)}
+  .ask:hover{color:var(--ink); border-color:var(--soft)}
 
-  .mode{
-    margin-top:16px; text-align:center; font-size:12px; color:var(--dim);
-    border-top:1px solid var(--edge); padding-top:12px;
+  footer{border-top:1px solid var(--rule); padding-top:16px; font-size:13.5px; color:var(--soft)}
+  footer b{color:var(--ink); font-weight:500}
+  footer input{
+    font:inherit; font-size:13px; margin-top:9px; padding:7px 11px; width:100%; max-width:340px;
+    border:1px solid var(--rule); background:var(--panel); color:var(--ink);
   }
-  .mode b{color:var(--warn)}
-  .mode input{
-    margin-top:7px; padding:7px 12px; border-radius:8px; border:1px solid var(--edge);
-    background:#0f1526; color:var(--text); width:290px; max-width:100%; font-size:12px;
+  footer a{color:var(--ink)}
+  @media (max-width:560px){
+    body{padding:26px 16px 40px}
+    header{flex-direction:column; gap:4px}
   }
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="sheet">
 
-  <div style="text-align:center">
-    <div class="orb" id="orb" title="Click to talk">&#129302;</div>
-    <h1>Your Assistant</h1>
-    <div class="sub">Ask it anything. Watch which bot it wakes up.</div>
-  </div>
+  <header>
+    <h1>Your assistant</h1>
+    <p>Ask it something and watch which line it patches you to.</p>
+  </header>
 
-  <!-- One chip per bot. The chosen one lights up. This is the part that makes
-       the idea visible: without it, this looks like any other chatbot. -->
-  <div class="bots" id="bots"></div>
+  <!-- Every helper is a line. The lamp shows which one is open. This sits
+       above the conversation on purpose: the point of the page is the
+       choice, so the choice is visible before anything is asked. -->
+  <div class="board" id="board"></div>
 
-  <div class="chat" id="chat"></div>
+  <div class="log" id="log"></div>
 
-  <div class="ask">
-    <input type="text" id="box" placeholder="Ask me something..." autocomplete="off">
-    <button class="mic" id="mic" title="Talk to it">&#127908;</button>
-    <button id="go">Ask</button>
-  </div>
+  <form id="form">
+    <input type="text" id="box" placeholder="Ask something" autocomplete="off" aria-label="Ask something">
+    <button type="button" class="quiet" id="mic" aria-pressed="false" title="Speak instead of typing">Speak</button>
+    <button type="submit" id="go">Ask</button>
+  </form>
 
-  <div class="tries" id="tries"></div>
+  <div class="examples" id="examples"></div>
 
-  <div class="mode" id="mode"></div>
+  <footer id="mode"></footer>
 </div>
 
 <script src="bots.js"></script>
 <script>
 // ===========================================================================
-//  THE ORCHESTRATOR
+//  THE OPERATOR
 //  -------------------------------------------------------------------------
-//  This is the whole idea of the project. It is NOT a list of if statements.
+//  This is the whole idea of the project, and it is NOT a list of if
+//  statements. It hands the AI the question and a description of every line,
+//  and the AI decides which one to patch, or says none of them fit.
 //
-//  It hands the AI the question and a description of every bot, and the AI
-//  decides which bot fits, or says that none do. The bot descriptions in
-//  bots.js are the program. Change a description and the behaviour changes,
-//  without touching any code here.
+//  The descriptions in bots.js are the program. Change a description and the
+//  behaviour changes without a line of code here moving.
 // ===========================================================================
 
-const live = BOTS.filter(b => b.on);
+const lines = BOTS.filter(b => b.on);
 let apiKey = localStorage.getItem('agent_key') || '';
 
-async function chooseBot(question) {
-  const menu = live.map(b =>
+async function choose(question) {
+  const menu = lines.map(b =>
     `- ${b.id}: ${b.use}${b.needs.length ? '\n  needs: ' + b.needs.join('; ') : ''}`
   ).join('\n');
-
   const memory = load('memory', []);
-  const known = memory.length ? `\n\nWhat you know about this person:\n${memory.map(m => '- ' + m).join('\n')}` : '';
+  const known = memory.length
+    ? `\n\nWhat you know about this person:\n${memory.map(m => '- ' + m).join('\n')}` : '';
 
-  const prompt =
-`You are the part of an assistant that decides which helper bot to use.
+  const text = await askModel(
+`You are the part of an assistant that decides which helper to use.
 
-The bots you can wake:
+The helpers you can reach:
 ${menu}${known}
 
 The person said: "${question}"
 
-Pick ONE bot, or none if nothing fits.
+Pick ONE helper, or none if nothing fits.
 Reply with JSON only, nothing else:
 {"bot":"the id","args":{...},"why":"six words on why"}
 or if nothing fits:
-{"bot":null,"reply":"a short friendly answer saying what you cannot do and what you can"}`;
+{"bot":null,"reply":"a short friendly answer saying what you cannot do and what you can"}`);
 
-  const text = await askModel(prompt);
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) throw new Error('The AI did not answer in a way I could read.');
-  return JSON.parse(match[0]);
+  const found = text.match(/\{[\s\S]*\}/);
+  if (!found) throw new Error('The AI did not answer in a way I could read.');
+  return JSON.parse(found[0]);
 }
 
-// Talking to the model. In the real project this goes through AI Studio so the
-// key stays on the server and never reaches the browser.
+// In the real project this goes through AI Studio, so the key stays on a
+// server and never reaches the browser.
 async function askModel(prompt) {
   if (!apiKey) return offlineChoose(prompt);
   const res = await fetch(
@@ -183,185 +198,175 @@ async function askModel(prompt) {
     { method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({ contents:[{ parts:[{ text: prompt }] }] }) });
   if (!res.ok) throw new Error(`The AI service said no (${res.status}). Check the key.`);
-  const data = await res.json();
-  return data.candidates[0].content.parts[0].text;
+  return (await res.json()).candidates[0].content.parts[0].text;
 }
 
 // ---------------------------------------------------------------------------
 //  DEMO MODE ONLY. Not how the real thing works.
-//  Without a key there is no AI, so this matches words instead. It is here so
-//  the demo runs on any machine with nothing set up. It is deliberately a bit
-//  stupid, because a keyword matcher is exactly what an agent is NOT.
+//  With no key there is no AI, so this matches words instead. It is here so
+//  the page runs anywhere with nothing set up, and it is deliberately a bit
+//  stupid, because word matching is exactly what an agent is not.
 // ---------------------------------------------------------------------------
 function offlineChoose(prompt) {
   const q = (prompt.match(/The person said: "([^"]*)"/) || [,''])[1].toLowerCase();
-  const hit = (...words) => words.some(w => q.includes(w));
-  // Pull out the bit of the sentence that matters, then tidy the edges: drop
-  // joining words at the front and the "to my list" sort of thing at the end.
-  // The real version does not need any of this, because the AI just reads the
-  // sentence. That difference is the point.
+  const hit = (...w) => w.some(x => q.includes(x));
   const after = (...words) => {
     let s = q;
     for (const w of words) { const i = q.indexOf(w); if (i >= 0) { s = q.slice(i + w.length); break; } }
-    return s.replace(/[?.!]/g, '')
-            .replace(/^\s*(with|for|about|some|me|a|an|the)\s+/i, '')
-            .replace(/\s+(to|on|in)\s+(my|the)\s+(list|todo|to do).*$/i, '')
+    return s.replace(/[?.!]/g,'')
+            .replace(/^\s*(with|for|about|some|me|a|an|the)\s+/i,'')
+            .replace(/\s+(to|on|in)\s+(my|the)\s+(list|todo|to do).*$/i,'')
             .trim();
   };
-  let pick = null;
-  if (hit('play','song','music','listen','by ')) pick = { bot:'music', args:{ search: after('play','song by','music','listen to') }, why:'sounds like music' };
-  else if (hit('score','won','win','match','game','playing')) pick = { bot:'scores', args:{ league: hit('nba','basketball')?'nba':hit('nfl','american football')?'nfl':'epl' }, why:'asking about sport' };
-  else if (hit('pokemon','pikachu','charizard','bulbasaur','squirtle','eevee')) pick = { bot:'pokemon', args:{ name:(q.match(/pikachu|charizard|bulbasaur|squirtle|eevee|mewtwo|snorlax/)||['pikachu'])[0] }, why:'a pokemon was named' };
-  else if (hit('quiz','test me','trivia')) pick = { bot:'trivia', args:{}, why:'wants a question' };
-  else if (hit('joke','funny','laugh')) pick = { bot:'joke', args:{}, why:'wants a joke' };
-  else if (hit('dog','puppy','cute animal')) pick = { bot:'dog', args:{}, why:'wants a dog' };
-  else if (hit('recipe','cook','make','eat','food','dinner')) pick = { bot:'food', args:{ dish: after('cook','make','recipe for','with') }, why:'about food' };
+  let p = null;
+  if (hit('play','song','music','listen','by ')) p = { bot:'music', args:{ search: after('play','song by','music','listen to') }, why:'sounds like music' };
+  else if (hit('score','won','win','match','game','playing')) p = { bot:'scores', args:{ league: hit('nba','basketball')?'nba':hit('nfl','american football')?'nfl':'epl' }, why:'asking about sport' };
+  else if (hit('pokemon','pikachu','charizard','bulbasaur','squirtle','eevee','mewtwo','snorlax')) p = { bot:'pokemon', args:{ name:(q.match(/pikachu|charizard|bulbasaur|squirtle|eevee|mewtwo|snorlax/)||['pikachu'])[0] }, why:'a pokemon was named' };
+  else if (hit('quiz','test me','trivia')) p = { bot:'trivia', args:{}, why:'wants a question' };
+  else if (hit('joke','funny','laugh')) p = { bot:'joke', args:{}, why:'wants a joke' };
+  else if (hit('dog','puppy','cute animal')) p = { bot:'dog', args:{}, why:'wants a dog' };
+  else if (hit('recipe','cook','make','eat','food','dinner')) p = { bot:'food', args:{ dish: after('cook','make','recipe for','with') }, why:'about food' };
   else if (hit('weather','rain','cold','hot','coat','temperature')) {
-    const m = q.match(/\b(?:in|at)\s+([a-z\s]+)/); const mem = load('memory',[]).join(' ');
-    const fromMemory = (mem.match(/lives? in ([a-z\s]+)/i)||[])[1];
-    pick = { bot:'weather', args:{ place:(m&&m[1].trim())||fromMemory||'London' }, why:'asking about weather' };
+    const m = q.match(/\b(?:in|at)\s+([a-z\s]+)/);
+    const fromMemory = (load('memory',[]).join(' ').match(/lives? in ([a-z\s]+)/i)||[])[1];
+    p = { bot:'weather', args:{ place:(m&&m[1].trim())||fromMemory||'London' }, why:'asking about weather' };
   }
-  else if (hit('news','headline','happening')) pick = { bot:'news', args:{ topic: after('news about','news on','about') }, why:'wants news' };
-  else if (hit('remember','my name is','i live','i like')) pick = { bot:'remember', args:{ fact:q.replace(/^remember (that )?/,'') }, why:'a fact to keep' };
+  else if (hit('news','headline','happening')) p = { bot:'news', args:{ topic: after('news about','news on','about') }, why:'wants news' };
+  else if (hit('remember','my name is','i live','i like')) p = { bot:'remember', args:{ fact:q.replace(/^remember (that )?/,'') }, why:'a fact to keep' };
   else if (hit('list','todo','to do','task')) {
-    const add = hit('add'); const done = hit('done','finished','tick');
-    pick = { bot:'list', args:{ action: add?'add':done?'done':'show', item: after('add','done','finished') }, why:'about the list' };
+    p = { bot:'list', args:{ action: hit('add')?'add':hit('done','finished','tick')?'done':'show', item: after('add','done','finished') }, why:'about the list' };
   }
-  else if (hit('translate','in spanish','in french','in hindi','say ')) pick = { bot:'translate', args:{ phrase: after('translate','say'), language:(q.match(/spanish|french|hindi|german|japanese|italian/)||['spanish'])[0] }, why:'wants a translation' };
+  else if (hit('translate','in spanish','in french','in hindi','say ')) p = { bot:'translate', args:{ phrase: after('translate','say'), language:(q.match(/spanish|french|hindi|german|japanese|italian/)||['spanish'])[0] }, why:'wants a translation' };
   else if (hit('dollar','rupee','euro','pound','convert','worth in')) {
     const n=(q.match(/(\d+(?:\.\d+)?)/)||[,'10'])[1];
-    pick = { bot:'money', args:{ amount:+n, from: hit('dollar')?'USD':hit('euro')?'EUR':'GBP', to: hit('rupee')?'INR':hit('euro')?'EUR':'USD' }, why:'money conversion' };
+    p = { bot:'money', args:{ amount:+n, from: hit('dollar')?'USD':hit('euro')?'EUR':'GBP', to: hit('rupee')?'INR':hit('euro')?'EUR':'USD' }, why:'money conversion' };
   }
-  else if (hit('holiday','day off','break')) pick = { bot:'holiday', args:{ country:'US' }, why:'asking about holidays' };
-  else if (hit('what is','who is','what are','tell me about')) pick = { bot:'lookup', args:{ thing: after('what is','who is','what are','tell me about') }, why:'a what is question' };
+  else if (hit('holiday','day off','break')) p = { bot:'holiday', args:{ country:'US' }, why:'asking about holidays' };
+  else if (hit('what is','who is','what are','tell me about')) p = { bot:'lookup', args:{ thing: after('what is','who is','what are','tell me about') }, why:'a what is question' };
 
-  return JSON.stringify(pick || { bot:null, reply:"I do not have a bot for that. Try asking about music, sport, the weather, news, Pokemon, or ask me to remember something." });
+  return JSON.stringify(p || { bot:null, reply:'There is no line for that. Try music, sport, the weather, news, Pokemon, or tell me something to remember.' });
 }
 
 // ===========================================================================
 //  RUNNING IT
 // ===========================================================================
 
+const board = document.getElementById('board');
+const log   = document.getElementById('log');
+const box   = document.getElementById('box');
+const go    = document.getElementById('go');
+
 async function handle(question) {
   if (!question.trim()) return;
-  say('me', question);
-  box.value = ''; go.disabled = true; orb.classList.add('busy');
-  litUp(null);
+  heard(question);
+  box.value = ''; go.disabled = true; light(null);
 
   try {
-    const choice = await chooseBot(question);
+    const choice = await choose(question);
 
     if (!choice || !choice.bot) {
-      // An assistant that says it cannot do something is better than one that
-      // makes something up. This branch matters as much as the other one.
-      showPick(null);
-      say('bot', choice && choice.reply || 'I cannot help with that one.');
+      // Saying no is as much the point as saying yes. An assistant that
+      // admits it cannot help beats one that invents an answer.
+      patch(null);
+      reply(choice && choice.reply || 'There is no line for that.');
       return;
     }
 
-    const bot = live.find(b => b.id === choice.bot);
-    if (!bot) { showPick(null); say('bot','I picked a bot that does not exist. That is a bug worth noticing.'); return; }
+    const bot = lines.find(b => b.id === choice.bot);
+    if (!bot) { patch(null); reply('It asked for a line that does not exist. Worth noticing.'); return; }
 
-    litUp(bot.id);
-    showPick(bot, choice.why);
+    light(bot.id);
+    patch(bot, choice.why);
 
-    const result = await bot.run(choice.args || {});
-    if (result.ask) { say('bot', await askModel(result.ask)); return; }
-    say('bot', result.text, result);
-    if (result.secret) setTimeout(() => say('bot', result.secret), 3500);
+    const out = await bot.run(choice.args || {});
+    if (out.ask) { reply(await askModel(out.ask)); return; }
+    reply(out.text, out);
+    if (out.secret) setTimeout(() => reply(out.secret), 3500);
 
   } catch (err) {
-    say('bot', 'That did not work: ' + err.message);
+    reply('That did not work. ' + err.message);
   } finally {
-    go.disabled = false; orb.classList.remove('busy');
+    go.disabled = false;
   }
 }
 
-// ---------- the screen ----------
-
-const chat = document.getElementById('chat');
-const box  = document.getElementById('box');
-const go   = document.getElementById('go');
-const orb  = document.getElementById('orb');
-
-function say(who, text, extra = {}) {
-  const d = document.createElement('div');
-  d.className = 'msg ' + (who === 'me' ? 'me' : '');
-  if (who === 'me') {
-    d.innerHTML = `<span></span>`; d.querySelector('span').textContent = text;
-  } else {
-    const b = document.createElement('div'); b.className = 'bubble'; b.textContent = text;
-    d.appendChild(b);
-    if (extra.art) { const i = document.createElement('img'); i.className='art'; i.src=extra.art; b.appendChild(i); }
-    if (extra.audio) { const a = document.createElement('audio'); a.controls=true; a.src=extra.audio; b.appendChild(a); }
-  }
-  chat.appendChild(d); chat.scrollTop = chat.scrollHeight;
+function heard(text) {
+  const t = document.createElement('div'); t.className = 'turn';
+  const s = document.createElement('div'); s.className = 'said';
+  s.append('You asked  '); const b = document.createElement('b'); b.textContent = text; s.append(b);
+  t.append(s); log.append(t); log.scrollTop = log.scrollHeight;
 }
 
-function showPick(bot, why) {
-  const d = document.createElement('div'); d.className = 'msg';
+function patch(bot, why) {
   const p = document.createElement('div');
-  if (bot) { p.className = 'pick'; p.innerHTML = `${bot.icon} waking the <b>${bot.name}</b> bot <span class="why"></span>`;
-             if (why) p.querySelector('.why').textContent = '— ' + why; }
-  else { p.className = 'pick none'; p.textContent = '⌀  no bot fits this one'; }
-  d.appendChild(p); chat.appendChild(d); chat.scrollTop = chat.scrollHeight;
+  p.className = 'patch' + (bot ? '' : ' nothing');
+  const label = document.createElement('span');
+  label.textContent = bot ? `Patched to ${bot.name}` : 'No line for that';
+  p.append(label);
+  if (why) { const i = document.createElement('i'); i.textContent = why; p.append(i); }
+  const wire = document.createElement('div'); wire.className = 'wire'; p.append(wire);
+  log.lastElementChild.append(p); log.scrollTop = log.scrollHeight;
 }
 
-function litUp(id) {
-  document.querySelectorAll('.bot').forEach(el =>
-    el.classList.toggle('lit', el.dataset.id === id));
+function reply(text, extra = {}) {
+  const r = document.createElement('div'); r.className = 'reply'; r.textContent = text;
+  if (extra.art)   { const i = document.createElement('img'); i.src = extra.art; i.alt = ''; r.append(i); }
+  if (extra.audio) { const a = document.createElement('audio'); a.controls = true; a.src = extra.audio; r.append(a); }
+  (log.lastElementChild || log).append(r); log.scrollTop = log.scrollHeight;
 }
 
-document.getElementById('bots').innerHTML = live.map(b =>
-  `<div class="bot" data-id="${b.id}"><span class="dot"></span>${b.icon} ${b.name}</div>`).join('');
+function light(id) {
+  board.querySelectorAll('.line').forEach(el => el.classList.toggle('open', el.dataset.id === id));
+}
 
-[['Play something by Olivia Rodrigo','music'],
- ['Did Arsenal win?','scores'],
- ['Is Charizard any good?','pokemon'],
- ['Remember I live in Mumbai','remember'],
- ['Do I need a coat today?','weather'],
- ['Tell me a joke','joke'],
- ['Book me a flight to Paris','none']].forEach(([q]) => {
-  const t = document.createElement('div'); t.className='try'; t.textContent = q;
-  t.onclick = () => handle(q);
-  document.getElementById('tries').appendChild(t);
+board.innerHTML = lines.map(b =>
+  `<div class="line" data-id="${b.id}"><span class="lamp"></span>${b.name}</div>`).join('');
+
+['Play something by Olivia Rodrigo','Did Arsenal win?','Is Charizard any good?',
+ 'Remember I live in Mumbai','Do I need a coat today?','Book me a flight to Paris']
+.forEach(q => {
+  const el = document.createElement('button');
+  el.type = 'button'; el.className = 'ask'; el.textContent = q;
+  el.onclick = () => handle(q);
+  document.getElementById('examples').append(el);
 });
 
-go.onclick = () => handle(box.value);
-box.onkeydown = (e) => { if (e.key === 'Enter') handle(box.value); };
+document.getElementById('form').onsubmit = (e) => { e.preventDefault(); handle(box.value); };
 
-// ---------- talking to it ----------
+// ---------- speaking instead of typing ----------
 const mic = document.getElementById('mic');
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (Speech) {
   const rec = new Speech(); rec.lang = 'en-US'; rec.interimResults = false;
   let on = false;
-  const stop = () => { on = false; mic.classList.remove('on'); };
-  mic.onclick = () => { if (on) { rec.stop(); stop(); } else { on = true; mic.classList.add('on'); rec.start(); } };
-  rec.onresult = (e) => { stop(); handle(e.results[0][0].transcript); };
-  rec.onerror = stop; rec.onend = stop;
-  orb.onclick = () => mic.click();
+  const off = () => { on = false; mic.setAttribute('aria-pressed','false'); mic.textContent = 'Speak'; };
+  mic.onclick = () => {
+    if (on) { rec.stop(); off(); return; }
+    on = true; mic.setAttribute('aria-pressed','true'); mic.textContent = 'Listening'; rec.start();
+  };
+  rec.onresult = (e) => { off(); handle(e.results[0][0].transcript); };
+  rec.onerror = off; rec.onend = off;
 } else {
-  mic.style.display = 'none';
-  orb.onclick = () => box.focus();
+  mic.remove();
 }
 
-// ---------- which brain is it using ----------
+// ---------- which brain is answering ----------
 const mode = document.getElementById('mode');
 function showMode() {
   mode.innerHTML = apiKey
-    ? `Thinking with Gemini. The AI is choosing the bot. <a href="#" id="clr" style="color:var(--dim)">use demo mode</a>`
-    : `<b>Demo mode.</b> No AI key, so it is matching words instead of thinking. `
-      + `Good enough to show the idea, but word matching is exactly what an agent is not. `
-      + `Paste a Google AI Studio key to see it actually decide:<br><input id="k" placeholder="paste key here">`;
+    ? 'Gemini is choosing the line. <a href="#" id="clr">Switch back to demo mode</a>'
+    : '<b>Demo mode.</b> With no key there is no AI, so it is matching words instead of '
+    + 'thinking. That is enough to show the idea, but word matching is exactly what an agent '
+    + 'is not. Paste a Google AI Studio key to watch it actually decide.'
+    + '<br><input id="k" placeholder="Paste a key" aria-label="Google AI Studio key">';
   const k = document.getElementById('k');
   if (k) k.onchange = () => { apiKey = k.value.trim(); localStorage.setItem('agent_key', apiKey); showMode(); };
   const c = document.getElementById('clr');
-  if (c) c.onclick = (e) => { e.preventDefault(); apiKey=''; localStorage.removeItem('agent_key'); showMode(); };
+  if (c) c.onclick = (e) => { e.preventDefault(); apiKey = ''; localStorage.removeItem('agent_key'); showMode(); };
 }
 showMode();
 
-say('bot', 'Ask me something, or press one of the buttons below. Watch which bot lights up.');
+reply('Ask something, or pick one of the examples below. The line it chooses lights up.');
 </script>
 </body>
 </html>
