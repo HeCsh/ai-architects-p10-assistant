@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Switchboard">
+  <rect width="512" height="512" rx="112" fill="#E8E6F2"/>
+  <path d="M374 150 C 292 150 268 362 146 362" fill="none" stroke="#0C6A51"
+        stroke-width="28" stroke-linecap="round"/>
+  <circle cx="374" cy="150" r="30" fill="#241B38"/>
+  <circle cx="146" cy="362" r="44" fill="#0C6A51"/>
+</svg>

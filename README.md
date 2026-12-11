@@ -1,67 +1,92 @@
-# Lesson 10: Your Assistant
+# Switchboard
 
-One bubble you talk to, and a crew of small bots behind it. You ask something, the assistant works out which bot can help, wakes it up, and answers.
+A personal assistant with fifteen small tools behind it. You ask for one
+thing. It works out which tool can answer, calls that one, and shows you
+what came back.
 
-**This is the first project where the AI decides what to do.** Lesson 1 to 4 ran on a timer. Lesson 5 to 9 scored whatever was typed in. Here it reads your question and chooses.
+**Live: https://hecsh.github.io/ai-architects-p10-assistant/**
 
-Watch the bot chips at the top. The one it picks lights up.
+This is the Lesson 10 starter for AI Architects. Lessons 1 to 4 built a
+website that a robot kept updated on a schedule. Lessons 5 to 9 scored
+whatever was typed in. This one is different: the deciding happens while
+you watch, and it happens because you asked.
 
-## Try these
+## The one idea
 
-| Ask it | What should happen |
-| --- | --- |
-| Play something by Olivia Rodrigo | The Music bot lights up and a clip plays |
-| Did Arsenal win? | The Scores bot, with real results |
-| Is Charizard any good? | The Pokemon bot, with artwork |
-| Remember I live in Mumbai | The Remember bot keeps it |
-| Do I need a coat today? | The Weather bot, for Mumbai, without being told |
-| Book me a flight to Paris | Nothing fits, and it says so |
+Open `bots.js`. Every tool has a line called `use` that says when it is the
+right tool for the job:
 
-Those last two are the ones worth watching. One shows memory feeding a different bot. The other shows it refusing instead of inventing something.
+```js
+use: 'The weather, the temperature, whether it will rain, or whether
+      someone needs a coat.',
+```
+
+That sentence is not a comment. It is handed to the model along with the
+other fourteen, and the model reads all fifteen and picks one. Nothing in
+the code says "if the person said weather, call the weather tool."
+
+So you change what this thing does by rewriting a sentence. Try narrowing
+one of the `use` lines and watch a question stop reaching that tool.
+
+The green line that draws itself under your question is that decision. It is
+the only thing on the page that moves, on purpose.
+
+## Giving it a brain
+
+Without a key the page matches keywords instead of thinking, and says so on
+screen. That is enough to show the shape of the thing, but keyword matching
+is exactly what an agent is not, so it is worth replacing.
+
+1. Get a free key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
+2. Open the page, click **setup**, paste it in
+
+The page checks the key with Google straight away and says what is wrong if
+something is. It then asks the key which models it can run and offers them
+in a dropdown. No model name is written into the code, because model names
+get retired and a name baked into a file is a thing that quietly stops
+working months later. That already happened here: an earlier version of this
+page had `gemini-2.0-flash` in it, and that model has since been shut down.
+
+The key is saved in your browser only and goes nowhere except to Google.
+That is fine for your own demo. It is not how you would hand this to other
+people, because anyone who opens the page on your computer can read it.
+
+## Putting it on your phone
+
+It installs like an app. No app store, nothing to pay for, nothing to sign.
+
+- **iPhone:** open the live link in Safari, tap the share button, then
+  **Add to Home Screen**
+- **Android or desktop Chrome:** an **install** link appears in the header
+
+It then opens fullscreen with its own icon and no browser around it. Three
+things do that: `manifest.webmanifest` says what it is called and which icon
+to use, `sw.js` keeps a copy of the page so it opens with no internet, and a
+few meta tags in `index.html` tell iPhone about it.
+
+## Adding a tool
+
+In `bots.js`, copy an existing block and change four things:
+
+| field  | what it is                                        |
+|--------|---------------------------------------------------|
+| `id`   | a short name used in the code                     |
+| `name` | what you see on screen                            |
+| `use`  | **when** to use it, written for the model to read |
+| `run`  | the code that does the job                        |
+
+Set `on: false` on any tool to switch it off without deleting it.
+
+Rules for a new tool: no account, no key, no card, and it has to allow being
+read from a web page. That last one catches people out. Plenty of perfectly
+good websites refuse, and the error that comes back says so.
 
 ## The files
 
-| File | What it is |
-| --- | --- |
-| `bots.js` | **The only file you need to touch.** Every bot lives here |
-| `index.html` | The page, and the part that decides which bot to wake |
-
-## Changing the bots
-
-Open `bots.js`. Every bot looks like this:
-
-```js
-{
-  id: 'weather', name: 'Weather', icon: '...', on: true,
-  use: 'The weather, the temperature, whether it will rain, or whether someone needs a coat.',
-  needs: ['place: the town or city'],
-  async run({ place }) { ... }
-}
 ```
-
-- **Turn one off** by setting `on: false`.
-- **Change when it gets used** by rewriting the `use` line.
-
-That `use` line is the important one. It is the only thing the AI has to go on when it decides, so **the descriptions are the program**. Change the words and the behaviour changes without touching any code.
-
-## Demo mode
-
-Without an AI key the page matches words instead of thinking. It says so at the bottom, because word matching is exactly what an agent is not.
-
-Paste a Google AI Studio key into the box at the bottom and it switches to the model actually deciding. The difference shows up on questions nobody wrote a keyword for, like "what should I wear today".
-
-In the real project the key sits on a server and never reaches the browser.
-
-## Three things found while building this
-
-Worth keeping, because learners will hit all three.
-
-**Some websites refuse to be read by a page from another site.** That rule is called CORS. ESPN's shorter address refuses, so this uses `site.web.api.espn.com` instead. Google News refuses entirely, so the news bot uses a search that allows it.
-
-**Wikipedia is fussy about page names.** Ask for "a black hole" and it tries to redirect you, and that redirect is not allowed to be read by a page, so the whole thing fails with a confusing error. The lookup bot tidies the name first.
-
-**Free services count requests per internet connection, not per person.** A whole class on the same school wifi looks like one very busy visitor, so the weather bot can start refusing even though nobody did anything wrong. It now explains that instead of showing an error code.
-
-## Running it
-
-Open `index.html`, or put these files in a repository with GitHub Pages switched on.
+index.html             the page, and the part that decides
+bots.js                the fifteen tools. the only file most people touch
+manifest.webmanifest   what it is called once installed
+sw.js                  keeps a copy so it opens offline
+icon.svg + the pngs    the app icon
+```

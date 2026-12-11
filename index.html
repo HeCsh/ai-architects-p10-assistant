@@ -2,371 +2,701 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Your Assistant</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Switchboard</title>
+<meta name="description" content="Ask for anything. It works out which of its tools to use.">
+
+<!-- These five lines are what make this installable on a phone.
+     See manifest.webmanifest and sw.js. -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#E8E6F2">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Switchboard">
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..700&family=Newsreader:opsz,wght@6..72,300..500&display=swap" rel="stylesheet">
+
 <style>
-  /* A switchboard, not a chatbot. Every helper is a line on the board. A
-     question comes in, one line gets patched, its lamp lights. The lamp and
-     the patch rule are the only loud things on the page; everything else
-     stays quiet so the decision is what you notice. */
-  :root{
-    --board:#D9DCD4;      /* stone with a green cast, the panel itself */
-    --panel:#EFF1EC;      /* the lighter inset where the log sits */
-    --ink:#1C211D;
-    --soft:#6B7268;
-    --rule:#C2C7BC;
-    --live:#0E6E57;       /* line open */
-    --dead:#A8AFA4;       /* line closed */
-    --flag:#9A5B20;       /* nothing to patch */
-  }
-  *{box-sizing:border-box}
-  html,body{margin:0}
-  body{
-    background:var(--board); color:var(--ink);
-    font-family:"IBM Plex Sans",ui-sans-serif,system-ui,sans-serif;
-    font-size:16px; line-height:1.55;
-    padding:40px 20px 56px;
-  }
-  .sheet{max-width:680px; margin:0 auto}
+:root{
+  --stock:#E8E6F2;   /* pale lilac paper, the page itself            */
+  --raise:#FBFAFF;   /* anything lifted off the paper                */
+  --ink:#241B38;     /* text                                         */
+  --soft:#6B6382;    /* quieter text                                 */
+  --line:#D2CFE2;    /* hairlines                                    */
+  --pick:#0C6A51;    /* a tool was chosen. the colour of a decision  */
+  --none:#A83329;    /* nothing fitted                               */
+  --warm:#C8780F;    /* used once, for the thinking dot              */
+  --sans:"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --serif:"Newsreader", Georgia, "Times New Roman", serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%; margin:0}
+body{
+  display:flex; flex-direction:column; height:100dvh; overflow:hidden;
+  background:var(--stock); color:var(--ink);
+  font-family:var(--sans); font-size:16px; line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--pick); text-decoration-thickness:1px; text-underline-offset:2px}
+button{font-family:inherit; font-size:inherit; cursor:pointer}
 
-  header{
-    display:flex; align-items:baseline; justify-content:space-between;
-    gap:16px; padding-bottom:14px; border-bottom:1px solid var(--rule); margin-bottom:22px;
-  }
-  h1{font-size:22px; font-weight:600; margin:0; letter-spacing:-.01em}
-  header p{margin:0; font-size:14px; color:var(--soft)}
+/* ---------- header ---------- */
+header{
+  flex:none; border-bottom:1px solid var(--line);
+  padding:14px 16px; padding-top:calc(14px + env(safe-area-inset-top));
+}
+.bar{max-width:660px; margin:0 auto; display:flex; align-items:baseline; gap:12px}
+h1{
+  font-size:21px; font-weight:600; margin:0; letter-spacing:-.015em;
+  font-variation-settings:"opsz" 28;
+}
+.tag{color:var(--soft); font-size:13.5px; flex:1; min-width:0}
+.bar nav{display:flex; gap:14px; flex:none; margin-left:auto}
+.bar nav button{
+  background:none; border:0; padding:0; color:var(--soft); font-size:13.5px;
+  text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px;
+}
+.bar nav button:hover{color:var(--ink); text-decoration-color:var(--soft)}
+@media (max-width:560px){ .tag{display:none} }
 
-  /* the board */
-  .board{
-    display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr));
-    gap:1px; background:var(--rule); border:1px solid var(--rule); margin-bottom:26px;
-  }
-  .line{
-    display:flex; align-items:center; gap:9px;
-    background:var(--board); padding:9px 11px; font-size:14px; color:var(--soft);
-    transition:background .18s, color .18s;
-  }
-  .lamp{
-    width:8px; height:8px; border-radius:50%; background:var(--dead);
-    flex:none; transition:background .18s, transform .18s;
-  }
-  .line.open{background:var(--panel); color:var(--ink); font-weight:500}
-  .line.open .lamp{background:var(--live); transform:scale(1.25)}
+/* ---------- panels that drop out of the header ---------- */
+.panel{
+  max-width:660px; margin:14px auto 0; display:none;
+  border-top:1px solid var(--line); padding-top:14px;
+}
+.panel.open{display:block}
+.panel h2{font-size:14px; font-weight:600; margin:0 0 8px}
+.panel p{font-size:13.5px; color:var(--soft); margin:0 0 10px; max-width:58ch}
+.toolgrid{
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:1px 18px;
+  font-size:13.5px;
+}
+.toolgrid span{padding:2px 0}
 
-  /* the log */
-  .log{
-    background:var(--panel); border:1px solid var(--rule); padding:20px;
-    min-height:260px; max-height:46vh; overflow-y:auto; margin-bottom:16px;
-  }
-  .turn{margin-bottom:22px}
-  .turn:last-child{margin-bottom:0}
-  .said{font-size:14px; color:var(--soft); margin-bottom:9px}
-  .said b{color:var(--ink); font-weight:500}
+input[type=text], input[type=password], select{
+  font-family:inherit; font-size:14.5px; color:var(--ink);
+  background:var(--raise); border:1px solid var(--line); border-radius:11px;
+  padding:9px 12px; outline:none; width:100%;
+}
+input:focus, select:focus{border-color:var(--pick)}
+.row{display:flex; gap:8px; align-items:center; flex-wrap:nowrap; margin-bottom:8px}
+.row label{font-size:13px; color:var(--soft); flex:none; min-width:52px}
+.note{font-size:13px; margin:8px 0 0; color:var(--soft)}
+.note.good{color:var(--pick)}
+.note.bad{color:var(--none)}
 
-  /* the patch: a rule drawn from the label across the page. the one moment
-     of motion on the page, and it answers something the person just did. */
-  .patch{display:flex; align-items:center; gap:10px; margin:0 0 9px}
-  .patch span{font-size:13px; color:var(--live); font-weight:500; white-space:nowrap}
-  .patch i{font-style:normal; font-size:13px; color:var(--soft)}
-  .patch .wire{
-    height:1px; background:var(--live); flex:1; transform-origin:left;
-    animation:draw .32s ease-out both;
-  }
-  .patch.nothing span{color:var(--flag)}
-  .patch.nothing .wire{background:var(--flag); opacity:.5}
-  @keyframes draw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-  @media (prefers-reduced-motion:reduce){ .patch .wire{animation:none} }
+/* ---------- the stream ---------- */
+#stream{flex:1; overflow-y:auto; overscroll-behavior:contain}
+.col{max-width:660px; margin:0 auto; padding:26px 16px 8px}
 
-  .reply{white-space:pre-wrap}
-  .reply img{max-width:170px; margin-top:12px; display:block; border:1px solid var(--rule)}
-  .reply audio{margin-top:12px; width:100%; max-width:280px; height:34px}
+/* the empty state carries the setup, so nothing else has to */
+.open-state .lede{
+  font-family:var(--serif); font-size:20px; line-height:1.45; margin:0 0 22px;
+  max-width:32ch; font-variation-settings:"opsz" 24;
+}
+.tries{display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-bottom:28px}
+.tries button{
+  background:none; border:0; padding:0; text-align:left; color:var(--ink);
+  font-size:15px; text-decoration:underline; text-decoration-color:var(--line);
+  text-underline-offset:3px;
+}
+.tries button:hover{text-decoration-color:var(--pick); color:var(--pick)}
+.brainbox{border-top:1px solid var(--line); padding-top:16px}
+.brainbox h2{font-size:14px; font-weight:600; margin:0 0 6px}
+.brainbox p{font-size:13.5px; color:var(--soft); margin:0 0 10px; max-width:58ch}
 
-  /* asking */
-  form{display:flex; gap:8px; margin-bottom:18px}
-  input[type=text]{
-    flex:1; font:inherit; font-size:15px; padding:11px 14px;
-    border:1px solid var(--rule); background:var(--panel); color:var(--ink);
-  }
-  input[type=text]:focus{outline:2px solid var(--live); outline-offset:-1px}
-  button{
-    font:inherit; font-size:15px; font-weight:500; padding:11px 20px; cursor:pointer;
-    border:1px solid var(--ink); background:var(--ink); color:var(--panel);
-  }
-  button:disabled{opacity:.45; cursor:default}
-  button.quiet{background:transparent; color:var(--ink); border-color:var(--rule); padding:11px 14px}
-  button.quiet[aria-pressed=true]{background:var(--live); border-color:var(--live); color:#fff}
-  button:focus-visible, .ask:focus-visible{outline:2px solid var(--live); outline-offset:2px}
+/* one exchange: what you said, the line to the tool, the answer */
+.turn{margin-bottom:34px}
+.said{
+  text-align:right; font-size:17px; font-weight:500; letter-spacing:-.01em;
+  margin-left:auto; max-width:85%;
+}
+.route{margin-top:2px}
+.route .line{display:block; width:100%; height:44px}
+.route .line path{
+  fill:none; stroke:var(--pick); stroke-width:1.75; stroke-linecap:round;
+  stroke-dasharray:1; stroke-dashoffset:1;
+  animation:draw .75s cubic-bezier(.22,.8,.2,1) forwards;
+}
+.route.bad .line path{stroke:var(--none)}
+.route.wait .line path{stroke:var(--line)}
+@keyframes draw{ to{ stroke-dashoffset:0 } }
+.stamp{display:flex; align-items:baseline; gap:9px; flex-wrap:wrap; font-size:14px}
+.stamp .who{display:inline-flex; align-items:center; gap:7px; font-weight:600; color:var(--pick)}
+.route.bad .stamp .who{color:var(--none)}
+.route.wait .stamp .who{color:var(--soft); font-weight:500}
+.stamp .why{color:var(--soft); font-size:13.5px}
+.dot{
+  width:7px; height:7px; border-radius:50%; background:var(--warm); flex:none;
+  animation:breathe 1.2s ease-in-out infinite;
+}
+@keyframes breathe{0%,100%{opacity:.3}50%{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  .route .line path{animation:none; stroke-dashoffset:0}
+  .dot{animation:none}
+}
 
-  .examples{display:flex; flex-wrap:wrap; gap:7px; margin-bottom:28px}
-  .ask{
-    font:inherit; font-size:13.5px; color:var(--soft); background:none;
-    border:1px solid var(--rule); padding:5px 11px; cursor:pointer;
-  }
-  .ask:hover{color:var(--ink); border-color:var(--soft)}
+.reply{
+  font-family:var(--serif); font-size:17.5px; line-height:1.6; margin-top:10px;
+  white-space:pre-wrap; font-variation-settings:"opsz" 18;
+}
+.reply.err{font-family:var(--sans); font-size:15px; color:var(--none); line-height:1.5}
+.reply img{display:block; margin-top:14px; max-width:230px; width:100%; border-radius:4px}
+.reply audio{display:block; margin-top:14px; width:100%; max-width:300px; height:34px}
+.late{color:var(--pick); font-family:var(--sans); font-size:14.5px; margin-top:10px}
 
-  footer{border-top:1px solid var(--rule); padding-top:16px; font-size:13.5px; color:var(--soft)}
-  footer b{color:var(--ink); font-weight:500}
-  footer input{
-    font:inherit; font-size:13px; margin-top:9px; padding:7px 11px; width:100%; max-width:340px;
-    border:1px solid var(--rule); background:var(--panel); color:var(--ink);
-  }
-  footer a{color:var(--ink)}
-  @media (max-width:560px){
-    body{padding:26px 16px 40px}
-    header{flex-direction:column; gap:4px}
-  }
+/* ---------- composer ---------- */
+#composer{
+  flex:none; border-top:1px solid var(--line); background:var(--stock);
+  padding:12px 16px; padding-bottom:calc(12px + env(safe-area-inset-bottom));
+}
+.ask{max-width:660px; margin:0 auto; display:flex; gap:8px; align-items:center}
+.field{
+  flex:1; display:flex; align-items:center; gap:6px;
+  background:var(--raise); border:1px solid var(--line); border-radius:22px;
+  padding:3px 3px 3px 16px;
+}
+.field:focus-within{border-color:var(--pick)}
+.field input{flex:1; border:0; background:none; padding:9px 0; font-size:16px; border-radius:0}
+.field input:focus{border:0}
+.send{
+  flex:none; width:36px; height:36px; border-radius:50%; border:0;
+  background:var(--ink); color:var(--stock); font-size:17px; line-height:1;
+  display:grid; place-items:center;
+}
+.send:disabled{opacity:.3}
+.mic{
+  flex:none; width:42px; height:42px; border-radius:50%;
+  border:1px solid var(--line); background:var(--raise); font-size:16px;
+}
+.mic.on{background:var(--none); border-color:var(--none)}
 </style>
 </head>
 <body>
-<div class="sheet">
 
-  <header>
-    <h1>Your assistant</h1>
-    <p>Ask it something and watch which line it patches you to.</p>
-  </header>
+<header>
+  <div class="bar">
+    <h1>Switchboard</h1>
+    <span class="tag">Ask for anything. It works out who to ask.</span>
+    <nav>
+      <button id="tab-tools" type="button">tools</button>
+      <button id="tab-setup" type="button">setup</button>
+      <button id="tab-install" type="button" hidden>install</button>
+    </nav>
+  </div>
 
-  <!-- Every helper is a line. The lamp shows which one is open. This sits
-       above the conversation on purpose: the point of the page is the
-       choice, so the choice is visible before anything is asked. -->
-  <div class="board" id="board"></div>
+  <div class="panel" id="p-tools">
+    <h2>The tools it can reach</h2>
+    <p>It is never told which one to use. It gets this list with one line about
+       each job and works the rest out. Rewrite a line in bots.js and it starts
+       behaving differently, with no other code touched. That is the part worth
+       sitting with.</p>
+    <div class="toolgrid" id="toolgrid"></div>
+  </div>
 
-  <div class="log" id="log"></div>
+  <div class="panel" id="p-setup">
+    <h2>Which brain it is using</h2>
+    <p id="setup-what"></p>
+    <div class="row">
+      <label for="key">Key</label>
+      <input type="password" id="key" placeholder="paste an AI Studio key" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="row" id="model-row" hidden>
+      <label for="model">Model</label>
+      <select id="model"></select>
+    </div>
+    <p class="note" id="setup-note"></p>
+    <p class="note">Get a free key at
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.
+      It is saved in this browser only, and goes nowhere except to Google. That is
+      fine for your own demo. It is not how you would hand this to other people,
+      because anyone who opens the page on your computer can read it.</p>
+  </div>
+</header>
 
-  <form id="form">
-    <input type="text" id="box" placeholder="Ask something" autocomplete="off" aria-label="Ask something">
-    <button type="button" class="quiet" id="mic" aria-pressed="false" title="Speak instead of typing">Speak</button>
-    <button type="submit" id="go">Ask</button>
-  </form>
+<main id="stream">
+  <div class="col" id="col">
 
-  <div class="examples" id="examples"></div>
+    <div class="open-state" id="open-state">
+      <p class="lede">You type one thing. It decides which of its tools can
+         answer, calls that one, and shows you what came back.</p>
 
-  <footer id="mode"></footer>
+      <div class="tries" id="tries"></div>
+
+      <div class="brainbox">
+        <h2 id="brain-title"></h2>
+        <p id="brain-body"></p>
+        <div class="row" id="quickkey">
+          <input type="password" id="key2" placeholder="paste an AI Studio key" autocomplete="off" spellcheck="false">
+        </div>
+        <p class="note" id="quicknote"></p>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<div id="composer">
+  <div class="ask">
+    <div class="field">
+      <input type="text" id="box" placeholder="Ask for something" autocomplete="off" enterkeyhint="send">
+      <button class="send" id="go" type="button" title="Ask">&#8599;</button>
+    </div>
+    <button class="mic" id="mic" type="button" title="Say it out loud">&#127908;</button>
+  </div>
 </div>
 
 <script src="bots.js"></script>
 <script>
 // ===========================================================================
-//  THE OPERATOR
+//  THE ORCHESTRATOR
 //  -------------------------------------------------------------------------
-//  This is the whole idea of the project, and it is NOT a list of if
-//  statements. It hands the AI the question and a description of every line,
-//  and the AI decides which one to patch, or says none of them fit.
+//  This is the whole idea of the project, and it is not a list of if
+//  statements. It hands the model the question plus a description of every
+//  tool, and the model decides which one fits, or says that none do.
 //
-//  The descriptions in bots.js are the program. Change a description and the
-//  behaviour changes without a line of code here moving.
+//  The descriptions in bots.js are the program. You change what this thing
+//  does by rewriting a sentence, not by writing code.
 // ===========================================================================
 
-const lines = BOTS.filter(b => b.on);
-let apiKey = localStorage.getItem('agent_key') || '';
+const live = BOTS.filter(b => b.on);
 
-async function choose(question) {
-  const menu = lines.map(b =>
-    `- ${b.id}: ${b.use}${b.needs.length ? '\n  needs: ' + b.needs.join('; ') : ''}`
+const state = {
+  key:   localStorage.getItem('agent_key')   || '',
+  model: localStorage.getItem('agent_model') || 'gemini-3.5-flash-lite',
+};
+
+async function chooseTool(question) {
+  const menu = live.map(b =>
+    `- ${b.id}: ${b.use}` + (b.needs.length ? `\n  needs: ${b.needs.join('; ')}` : '')
   ).join('\n');
+
   const memory = load('memory', []);
   const known = memory.length
-    ? `\n\nWhat you know about this person:\n${memory.map(m => '- ' + m).join('\n')}` : '';
+    ? `\n\nWhat you already know about this person:\n${memory.map(m => '- ' + m).join('\n')}`
+    : '';
 
-  const text = await askModel(
-`You are the part of an assistant that decides which helper to use.
+  const prompt =
+`You are the part of an assistant that decides which tool to use.
 
-The helpers you can reach:
+The tools you can reach:
 ${menu}${known}
 
 The person said: "${question}"
 
-Pick ONE helper, or none if nothing fits.
+Pick ONE tool, or none if nothing fits.
 Reply with JSON only, nothing else:
 {"bot":"the id","args":{...},"why":"six words on why"}
 or if nothing fits:
-{"bot":null,"reply":"a short friendly answer saying what you cannot do and what you can"}`);
+{"bot":null,"reply":"a short friendly answer saying what you cannot do and what you can"}`;
 
-  const found = text.match(/\{[\s\S]*\}/);
-  if (!found) throw new Error('The AI did not answer in a way I could read.');
-  return JSON.parse(found[0]);
-}
-
-// In the real project this goes through AI Studio, so the key stays on a
-// server and never reaches the browser.
-async function askModel(prompt) {
-  if (!apiKey) return offlineChoose(prompt);
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
-    { method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ contents:[{ parts:[{ text: prompt }] }] }) });
-  if (!res.ok) throw new Error(`The AI service said no (${res.status}). Check the key.`);
-  return (await res.json()).candidates[0].content.parts[0].text;
+  const text = await askModel(prompt);
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error('The model did not answer in a shape I could read.');
+  return JSON.parse(match[0]);
 }
 
 // ---------------------------------------------------------------------------
-//  DEMO MODE ONLY. Not how the real thing works.
-//  With no key there is no AI, so this matches words instead. It is here so
-//  the page runs anywhere with nothing set up, and it is deliberately a bit
-//  stupid, because word matching is exactly what an agent is not.
+//  TALKING TO THE MODEL
+//  The model name is deliberately not written into the code. Model names get
+//  retired, and a name baked into a file is a thing that quietly stops
+//  working months later. This page asks the key which models it can run.
+// ---------------------------------------------------------------------------
+const API = 'https://generativelanguage.googleapis.com/v1beta';
+
+async function askModel(prompt) {
+  if (!state.key) return offlineChoose(prompt);
+
+  const res = await fetch(`${API}/models/${state.model}:generateContent?key=${encodeURIComponent(state.key)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+  });
+
+  if (!res.ok) {
+    const why = await res.json().then(d => d.error && d.error.message).catch(() => null);
+    if (res.status === 400) throw new Error(`Google would not accept that. ${why || 'Check the key under setup.'}`);
+    if (res.status === 404) throw new Error(`There is no model called ${state.model} on this key. Pick another one under setup.`);
+    if (res.status === 429) throw new Error('The free allowance is used up for the moment. Wait a minute and ask again.');
+    throw new Error(`Google answered with an error (${res.status}). ${why || ''}`.trim());
+  }
+
+  const data = await res.json();
+  const out = data.candidates && data.candidates[0];
+  if (!out || !out.content) throw new Error('The model sent back nothing. It may have refused the question.');
+  return out.content.parts.map(p => p.text || '').join('');
+}
+
+// Ask the key what it can actually run. Cheapest and newest first.
+async function listModels(key) {
+  const res = await fetch(`${API}/models?key=${encodeURIComponent(key)}`);
+  if (!res.ok) {
+    const why = await res.json().then(d => d.error && d.error.message).catch(() => null);
+    throw new Error(why || `Google answered with an error (${res.status}).`);
+  }
+  const data = await res.json();
+  return (data.models || [])
+    .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map(m => m.name.replace(/^models\//, ''))
+    .filter(n => !/embed|aqa|tts|image|audio|live|vision|gemma|learnlm/i.test(n))
+    .sort((a, b) => rank(a) - rank(b));
+}
+
+// Cheap and fast beats clever here, because every question costs one call.
+function rank(name) {
+  let s = 0;
+  if (/flash-lite/.test(name)) s += 300;
+  else if (/flash/.test(name)) s += 200;
+  else if (/pro/.test(name))   s += 100;
+  if (/preview|exp|latest|thinking/.test(name)) s -= 60;
+  s += parseFloat((name.match(/(\d+(?:\.\d+)?)/) || [, 0])[1]) * 5;
+  return -s;
+}
+
+// ---------------------------------------------------------------------------
+//  DEMO MODE ONLY. This is not how the real thing works.
+//  With no key there is no model, so this matches words instead. It is here
+//  so the page does something on a machine with nothing set up, and it is
+//  meant to feel brittle, because word matching is what an agent is not.
 // ---------------------------------------------------------------------------
 function offlineChoose(prompt) {
-  const q = (prompt.match(/The person said: "([^"]*)"/) || [,''])[1].toLowerCase();
-  const hit = (...w) => w.some(x => q.includes(x));
+  const q = (prompt.match(/The person said: "([^"]*)"/) || [, ''])[1].toLowerCase();
+  const hit = (...words) => words.some(w => q.includes(w));
   const after = (...words) => {
     let s = q;
     for (const w of words) { const i = q.indexOf(w); if (i >= 0) { s = q.slice(i + w.length); break; } }
-    return s.replace(/[?.!]/g,'')
-            .replace(/^\s*(with|for|about|some|me|a|an|the)\s+/i,'')
-            .replace(/\s+(to|on|in)\s+(my|the)\s+(list|todo|to do).*$/i,'')
+    return s.replace(/[?.!]/g, '')
+            .replace(/^\s*(with|for|about|some|me|a|an|the)\s+/i, '')
+            .replace(/\s+(to|on|in)\s+(my|the)\s+(list|todo|to do).*$/i, '')
             .trim();
   };
-  let p = null;
-  if (hit('play','song','music','listen','by ')) p = { bot:'music', args:{ search: after('play','song by','music','listen to') }, why:'sounds like music' };
-  else if (hit('score','won','win','match','game','playing')) p = { bot:'scores', args:{ league: hit('nba','basketball')?'nba':hit('nfl','american football')?'nfl':'epl' }, why:'asking about sport' };
-  else if (hit('pokemon','pikachu','charizard','bulbasaur','squirtle','eevee','mewtwo','snorlax')) p = { bot:'pokemon', args:{ name:(q.match(/pikachu|charizard|bulbasaur|squirtle|eevee|mewtwo|snorlax/)||['pikachu'])[0] }, why:'a pokemon was named' };
-  else if (hit('quiz','test me','trivia')) p = { bot:'trivia', args:{}, why:'wants a question' };
-  else if (hit('joke','funny','laugh')) p = { bot:'joke', args:{}, why:'wants a joke' };
-  else if (hit('dog','puppy','cute animal')) p = { bot:'dog', args:{}, why:'wants a dog' };
-  else if (hit('recipe','cook','make','eat','food','dinner')) p = { bot:'food', args:{ dish: after('cook','make','recipe for','with') }, why:'about food' };
+
+  let pick = null;
+  if (hit('play', 'song', 'music', 'listen', 'by '))
+    pick = { bot:'music', args:{ search: after('play','song by','music','listen to') }, why:'sounds like music' };
+  else if (hit('score','won','win','match','game','playing'))
+    pick = { bot:'scores', args:{ league: hit('nba','basketball') ? 'nba' : hit('nfl') ? 'nfl' : 'epl' }, why:'asking about sport' };
+  else if (hit('pokemon','pikachu','charizard','bulbasaur','squirtle','eevee','mewtwo','snorlax'))
+    pick = { bot:'pokemon', args:{ name:(q.match(/pikachu|charizard|bulbasaur|squirtle|eevee|mewtwo|snorlax/) || ['pikachu'])[0] }, why:'a pokemon was named' };
+  else if (hit('quiz','test me','trivia'))
+    pick = { bot:'trivia', args:{}, why:'wants a question' };
+  else if (hit('joke','funny','laugh'))
+    pick = { bot:'joke', args:{}, why:'wants a joke' };
+  else if (hit('dog','puppy','cute animal'))
+    pick = { bot:'dog', args:{}, why:'wants a dog' };
+  else if (hit('recipe','cook','eat','food','dinner'))
+    pick = { bot:'food', args:{ dish: after('cook','make','recipe for','with') }, why:'about food' };
   else if (hit('weather','rain','cold','hot','coat','temperature')) {
     const m = q.match(/\b(?:in|at)\s+([a-z\s]+)/);
-    const fromMemory = (load('memory',[]).join(' ').match(/lives? in ([a-z\s]+)/i)||[])[1];
-    p = { bot:'weather', args:{ place:(m&&m[1].trim())||fromMemory||'London' }, why:'asking about weather' };
+    const fromMemory = (load('memory', []).join(' ').match(/lives? in ([a-z\s]+)/i) || [])[1];
+    pick = { bot:'weather', args:{ place:(m && m[1].trim()) || fromMemory || 'London' }, why:'asking about weather' };
   }
-  else if (hit('news','headline','happening')) p = { bot:'news', args:{ topic: after('news about','news on','about') }, why:'wants news' };
-  else if (hit('remember','my name is','i live','i like')) p = { bot:'remember', args:{ fact:q.replace(/^remember (that )?/,'') }, why:'a fact to keep' };
-  else if (hit('list','todo','to do','task')) {
-    p = { bot:'list', args:{ action: hit('add')?'add':hit('done','finished','tick')?'done':'show', item: after('add','done','finished') }, why:'about the list' };
-  }
-  else if (hit('translate','in spanish','in french','in hindi','say ')) p = { bot:'translate', args:{ phrase: after('translate','say'), language:(q.match(/spanish|french|hindi|german|japanese|italian/)||['spanish'])[0] }, why:'wants a translation' };
+  else if (hit('news','headline','happening'))
+    pick = { bot:'news', args:{ topic: after('news about','news on','about') }, why:'wants news' };
+  else if (hit('remember','my name is','i live','i like'))
+    pick = { bot:'remember', args:{ fact: q.replace(/^remember (that )?/, '') }, why:'a fact to keep' };
+  else if (hit('list','todo','to do','task'))
+    pick = { bot:'list', args:{ action: hit('add') ? 'add' : hit('done','finished','tick') ? 'done' : 'show',
+                                item: after('add','done','finished') }, why:'about the list' };
+  else if (hit('translate','in spanish','in french','in hindi','say '))
+    pick = { bot:'translate', args:{ phrase: after('translate','say'),
+             language:(q.match(/spanish|french|hindi|german|japanese|italian/) || ['spanish'])[0] }, why:'wants a translation' };
   else if (hit('dollar','rupee','euro','pound','convert','worth in')) {
-    const n=(q.match(/(\d+(?:\.\d+)?)/)||[,'10'])[1];
-    p = { bot:'money', args:{ amount:+n, from: hit('dollar')?'USD':hit('euro')?'EUR':'GBP', to: hit('rupee')?'INR':hit('euro')?'EUR':'USD' }, why:'money conversion' };
+    const n = (q.match(/(\d+(?:\.\d+)?)/) || [, '10'])[1];
+    pick = { bot:'money', args:{ amount:+n, from: hit('dollar') ? 'USD' : hit('euro') ? 'EUR' : 'GBP',
+             to: hit('rupee') ? 'INR' : hit('euro') ? 'EUR' : 'USD' }, why:'money conversion' };
   }
-  else if (hit('holiday','day off','break')) p = { bot:'holiday', args:{ country:'US' }, why:'asking about holidays' };
-  else if (hit('what is','who is','what are','tell me about')) p = { bot:'lookup', args:{ thing: after('what is','who is','what are','tell me about') }, why:'a what is question' };
+  else if (hit('holiday','day off','break'))
+    pick = { bot:'holiday', args:{ country:'US' }, why:'asking about holidays' };
+  else if (hit('what is','who is','what are','tell me about'))
+    pick = { bot:'lookup', args:{ thing: after('what is','who is','what are','tell me about') }, why:'a what is question' };
 
-  return JSON.stringify(p || { bot:null, reply:'There is no line for that. Try music, sport, the weather, news, Pokemon, or tell me something to remember.' });
+  return JSON.stringify(pick || { bot:null,
+    reply:'I have no tool for that. Try music, sport, the weather, news, Pokemon, a recipe, or ask me to remember something.' });
 }
 
 // ===========================================================================
-//  RUNNING IT
+//  RUNNING ONE QUESTION
 // ===========================================================================
 
-const board = document.getElementById('board');
-const log   = document.getElementById('log');
-const box   = document.getElementById('box');
-const go    = document.getElementById('go');
+const col    = document.getElementById('col');
+const opener = document.getElementById('open-state');
+const box    = document.getElementById('box');
+const go     = document.getElementById('go');
+const stream = document.getElementById('stream');
 
 async function handle(question) {
-  if (!question.trim()) return;
-  heard(question);
-  box.value = ''; go.disabled = true; light(null);
+  question = (question || '').trim();
+  if (!question || go.disabled) return;
+
+  opener.hidden = true;
+  box.value = '';
+  go.disabled = true;
+
+  const turn = document.createElement('div');
+  turn.className = 'turn';
+  turn.appendChild(el('div', 'said', question));
+
+  const route = el('div', 'route wait');
+  route.innerHTML = trace()
+    + '<div class="stamp"><span class="who"><span class="dot"></span>working out who to ask</span></div>';
+  turn.appendChild(route);
+  col.appendChild(turn);
+  scrollDown();
 
   try {
-    const choice = await choose(question);
+    const choice = await chooseTool(question);
 
+    // An assistant that says it cannot do something is worth more than one
+    // that invents an answer. This branch matters as much as the other one.
     if (!choice || !choice.bot) {
-      // Saying no is as much the point as saying yes. An assistant that
-      // admits it cannot help beats one that invents an answer.
-      patch(null);
-      reply(choice && choice.reply || 'There is no line for that.');
+      mark(route, null);
+      turn.appendChild(el('div', 'reply', (choice && choice.reply) || 'I cannot help with that one.'));
       return;
     }
 
-    const bot = lines.find(b => b.id === choice.bot);
-    if (!bot) { patch(null); reply('It asked for a line that does not exist. Worth noticing.'); return; }
+    const bot = live.find(b => b.id === choice.bot);
+    if (!bot) {
+      mark(route, null);
+      turn.appendChild(el('div', 'reply err',
+        `It picked a tool called "${choice.bot}", which does not exist. That is a real bug and worth noticing.`));
+      return;
+    }
 
-    light(bot.id);
-    patch(bot, choice.why);
+    mark(route, bot, choice.why);
+    const result = await bot.run(choice.args || {});
 
-    const out = await bot.run(choice.args || {});
-    if (out.ask) { reply(await askModel(out.ask)); return; }
-    reply(out.text, out);
-    if (out.secret) setTimeout(() => reply(out.secret), 3500);
+    // The translate tool has no website behind it. It hands the job back to
+    // the model, which is a second call, and worth seeing as one.
+    if (result.ask) {
+      turn.appendChild(el('div', 'reply', await askModel(result.ask)));
+      return;
+    }
+
+    const reply = el('div', 'reply', result.text);
+    if (result.art) {
+      const i = document.createElement('img');
+      i.src = result.art; i.alt = ''; i.loading = 'lazy';
+      i.onerror = () => i.remove();
+      reply.appendChild(i);
+    }
+    if (result.audio) {
+      const a = document.createElement('audio');
+      a.controls = true; a.src = result.audio;
+      reply.appendChild(a);
+    }
+    turn.appendChild(reply);
+
+    if (result.secret) {
+      setTimeout(() => { turn.appendChild(el('div', 'late', result.secret)); scrollDown(); }, 3500);
+    }
 
   } catch (err) {
-    reply('That did not work. ' + err.message);
+    if (route.classList.contains('wait')) mark(route, null);
+    turn.appendChild(el('div', 'reply err', err.message));
   } finally {
     go.disabled = false;
+    scrollDown();
   }
 }
 
-function heard(text) {
-  const t = document.createElement('div'); t.className = 'turn';
-  const s = document.createElement('div'); s.className = 'said';
-  s.append('You asked  '); const b = document.createElement('b'); b.textContent = text; s.append(b);
-  t.append(s); log.append(t); log.scrollTop = log.scrollHeight;
+// ---------- drawing it ----------
+// The line is the only thing on this page that moves. It draws from under the
+// question across to the tool that got picked, because that hand off is the
+// one idea the whole project is built on.
+
+function trace() {
+  // The viewBox is as wide as the column so the curve is not squashed flat.
+  // It leaves the question level, drops once, then runs into the tool name.
+  return '<svg class="line" viewBox="0 0 660 44" preserveAspectRatio="none" aria-hidden="true">'
+       + '<path pathLength="1" d="M652 7 C 470 7 410 38 8 38"/></svg>';
 }
 
-function patch(bot, why) {
-  const p = document.createElement('div');
-  p.className = 'patch' + (bot ? '' : ' nothing');
-  const label = document.createElement('span');
-  label.textContent = bot ? `Patched to ${bot.name}` : 'No line for that';
-  p.append(label);
-  if (why) { const i = document.createElement('i'); i.textContent = why; p.append(i); }
-  const wire = document.createElement('div'); wire.className = 'wire'; p.append(wire);
-  log.lastElementChild.append(p); log.scrollTop = log.scrollHeight;
+function mark(route, bot, why) {
+  route.className = 'route' + (bot ? '' : ' bad');
+  route.innerHTML = trace() + '<div class="stamp"><span class="who"></span><span class="why"></span></div>';
+  route.querySelector('.who').textContent = bot ? `${bot.icon} ${bot.name}` : 'nothing fitted';
+  route.querySelector('.why').textContent = bot && why ? why : '';
 }
 
-function reply(text, extra = {}) {
-  const r = document.createElement('div'); r.className = 'reply'; r.textContent = text;
-  if (extra.art)   { const i = document.createElement('img'); i.src = extra.art; i.alt = ''; r.append(i); }
-  if (extra.audio) { const a = document.createElement('audio'); a.controls = true; a.src = extra.audio; r.append(a); }
-  (log.lastElementChild || log).append(r); log.scrollTop = log.scrollHeight;
+function el(tag, cls, text) {
+  const d = document.createElement(tag);
+  d.className = cls;
+  if (text != null) d.textContent = text;
+  return d;
 }
 
-function light(id) {
-  board.querySelectorAll('.line').forEach(el => el.classList.toggle('open', el.dataset.id === id));
-}
+function scrollDown() { stream.scrollTop = stream.scrollHeight; }
 
-board.innerHTML = lines.map(b =>
-  `<div class="line" data-id="${b.id}"><span class="lamp"></span>${b.name}</div>`).join('');
+// ---------- the examples ----------
 
-['Play something by Olivia Rodrigo','Did Arsenal win?','Is Charizard any good?',
- 'Remember I live in Mumbai','Do I need a coat today?','Book me a flight to Paris']
-.forEach(q => {
-  const el = document.createElement('button');
-  el.type = 'button'; el.className = 'ask'; el.textContent = q;
-  el.onclick = () => handle(q);
-  document.getElementById('examples').append(el);
+[ 'Is Charizard any good?',
+  'Play something by Olivia Rodrigo',
+  'Did Arsenal win?',
+  'Remember that I live in Fremont',
+  'Do I need a coat today?',
+  'Book me a flight to Paris',
+].forEach(q => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = q;
+  b.onclick = () => handle(q);
+  document.getElementById('tries').appendChild(b);
 });
 
-document.getElementById('form').onsubmit = (e) => { e.preventDefault(); handle(box.value); };
+go.onclick = () => handle(box.value);
+box.onkeydown = e => { if (e.key === 'Enter') handle(box.value); };
 
-// ---------- speaking instead of typing ----------
+document.getElementById('toolgrid').innerHTML =
+  live.map(b => `<span>${b.icon} ${b.name}</span>`).join('');
+
+// ---------- saying it out loud ----------
+
 const mic = document.getElementById('mic');
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (Speech) {
-  const rec = new Speech(); rec.lang = 'en-US'; rec.interimResults = false;
+  const rec = new Speech();
+  rec.lang = 'en-US';
+  rec.interimResults = false;
   let on = false;
-  const off = () => { on = false; mic.setAttribute('aria-pressed','false'); mic.textContent = 'Speak'; };
+  const stop = () => { on = false; mic.classList.remove('on'); };
   mic.onclick = () => {
-    if (on) { rec.stop(); off(); return; }
-    on = true; mic.setAttribute('aria-pressed','true'); mic.textContent = 'Listening'; rec.start();
+    if (on) { rec.stop(); stop(); }
+    else { on = true; mic.classList.add('on'); try { rec.start(); } catch { stop(); } }
   };
-  rec.onresult = (e) => { off(); handle(e.results[0][0].transcript); };
-  rec.onerror = off; rec.onend = off;
+  rec.onresult = e => { stop(); handle(e.results[0][0].transcript); };
+  rec.onerror = stop;
+  rec.onend = stop;
 } else {
-  mic.remove();
+  mic.hidden = true;
 }
 
-// ---------- which brain is answering ----------
-const mode = document.getElementById('mode');
-function showMode() {
-  mode.innerHTML = apiKey
-    ? 'Gemini is choosing the line. <a href="#" id="clr">Switch back to demo mode</a>'
-    : '<b>Demo mode.</b> With no key there is no AI, so it is matching words instead of '
-    + 'thinking. That is enough to show the idea, but word matching is exactly what an agent '
-    + 'is not. Paste a Google AI Studio key to watch it actually decide.'
-    + '<br><input id="k" placeholder="Paste a key" aria-label="Google AI Studio key">';
-  const k = document.getElementById('k');
-  if (k) k.onchange = () => { apiKey = k.value.trim(); localStorage.setItem('agent_key', apiKey); showMode(); };
-  const c = document.getElementById('clr');
-  if (c) c.onclick = (e) => { e.preventDefault(); apiKey = ''; localStorage.removeItem('agent_key'); showMode(); };
-}
-showMode();
+// ===========================================================================
+//  SETUP
+// ===========================================================================
 
-reply('Ask something, or pick one of the examples below. The line it chooses lights up.');
+const panels = { tools:'p-tools', setup:'p-setup' };
+Object.keys(panels).forEach(name => {
+  document.getElementById('tab-' + name).onclick = () => {
+    const me = document.getElementById(panels[name]);
+    const wasOpen = me.classList.contains('open');
+    Object.values(panels).forEach(id => document.getElementById(id).classList.remove('open'));
+    if (!wasOpen) me.classList.add('open');
+  };
+});
+
+const keyInputs = [document.getElementById('key'), document.getElementById('key2')];
+const modelRow  = document.getElementById('model-row');
+const modelSel  = document.getElementById('model');
+const setupNote = document.getElementById('setup-note');
+const quickNote = document.getElementById('quicknote');
+
+function brainText() {
+  return state.key
+    ? `Every question goes to ${state.model}, which reads the tool list and decides which one to use.`
+    : 'With no key there is no model, so right now it is matching keywords. That is '
+    + 'enough to show the shape of the thing, but keyword matching is the opposite '
+    + 'of what this project is about. Paste a free AI Studio key to watch it decide.';
+}
+
+function paintBrain() {
+  const on = !!state.key;
+  document.getElementById('brain-title').textContent = on ? 'It is thinking with Gemini' : 'It is not thinking yet';
+  document.getElementById('brain-body').textContent = brainText();
+  document.getElementById('setup-what').textContent = brainText();
+  document.getElementById('quickkey').hidden = on;
+  modelRow.hidden = !on;
+}
+
+function fillModels(models) {
+  modelSel.innerHTML = models.map(m =>
+    `<option value="${m}"${m === state.model ? ' selected' : ''}>${m}</option>`).join('');
+}
+
+async function useKey(raw, noteEl) {
+  const key = (raw || '').trim();
+  if (!key) return;
+  noteEl.className = 'note';
+  noteEl.textContent = 'Checking that key with Google...';
+  try {
+    const models = await listModels(key);
+    if (!models.length) throw new Error('The key works but has no usable models on it.');
+    state.key = key;
+    if (!models.includes(state.model)) state.model = models[0];
+    localStorage.setItem('agent_key', state.key);
+    localStorage.setItem('agent_model', state.model);
+    fillModels(models);
+    noteEl.className = 'note good';
+    noteEl.textContent = `That key works. ${models.length} models on it, using ${state.model}.`;
+    paintBrain();
+  } catch (e) {
+    noteEl.className = 'note bad';
+    noteEl.textContent = `That key did not work. ${e.message}`;
+  }
+}
+
+keyInputs.forEach((input, n) => {
+  if (!input) return;
+  const note = n === 0 ? setupNote : quickNote;
+  const fire = () => useKey(input.value, note);
+  input.onchange = fire;
+  input.onkeydown = e => { if (e.key === 'Enter') fire(); };
+});
+
+modelSel.onchange = () => {
+  state.model = modelSel.value;
+  localStorage.setItem('agent_model', state.model);
+  paintBrain();
+};
+
+paintBrain();
+if (state.key) {
+  listModels(state.key).then(fillModels).catch(() => {
+    setupNote.className = 'note bad';
+    setupNote.textContent = 'The saved key no longer works. Paste a new one.';
+  });
+}
+
+// ===========================================================================
+//  INSTALLING IT
+//  A page served over https with a manifest and a service worker can be
+//  added to a phone home screen and opened with no browser around it. No app
+//  store, nothing to pay for, nothing to sign.
+// ===========================================================================
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+
+const installTab = document.getElementById('tab-install');
+let installPrompt = null;
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installPrompt = e;
+  installTab.hidden = false;
+});
+
+installTab.onclick = () => {
+  if (installPrompt) { installPrompt.prompt(); installPrompt = null; installTab.hidden = true; }
+};
+
+// iPhone never fires that event, so it has to be told in words. Most of the
+// people building this are on iPhones, so this is not an edge case.
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+if (isIOS && !installed) {
+  installTab.hidden = false;
+  installTab.onclick = () => {
+    document.getElementById('p-tools').classList.remove('open');
+    document.getElementById('p-setup').classList.add('open');
+    setupNote.className = 'note';
+    setupNote.textContent = 'To put this on your home screen: tap the share button at the bottom of Safari, then Add to Home Screen.';
+  };
+}
 </script>
 </body>
 </html>
