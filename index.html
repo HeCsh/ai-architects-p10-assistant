@@ -202,18 +202,21 @@ input:focus, select:focus{border-color:var(--pick)}
     <p id="setup-what"></p>
     <div class="row">
       <label for="key">Key</label>
-      <input type="password" id="key" placeholder="paste an AI Studio key" autocomplete="off" spellcheck="false">
+      <input type="password" id="key" placeholder="paste a Google or OpenAI key" autocomplete="off" spellcheck="false">
     </div>
     <div class="row" id="model-row" hidden>
       <label for="model">Model</label>
       <select id="model"></select>
     </div>
     <p class="note" id="setup-note"></p>
-    <p class="note">Get a free key at
-      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.
-      It is saved in this browser only, and goes nowhere except to Google. That is
-      fine for your own demo. It is not how you would hand this to other people,
-      because anyone who opens the page on your computer can read it.</p>
+    <p class="note">Either kind of key works and the page can tell them apart on its own.
+      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>
+      is free. <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI</a>
+      has no free tier, so that one only works if the account has credit on it and
+      every question spends a little.</p>
+    <p class="note">The key is saved in this browser only, and goes nowhere except to the
+      company it belongs to. That is fine for your own demo. It is not how you would hand
+      this to other people, because anyone who opens the page on your computer can read it.</p>
   </div>
 </header>
 
@@ -230,7 +233,7 @@ input:focus, select:focus{border-color:var(--pick)}
         <h2 id="brain-title"></h2>
         <p id="brain-body"></p>
         <div class="row" id="quickkey">
-          <input type="password" id="key2" placeholder="paste an AI Studio key" autocomplete="off" spellcheck="false">
+          <input type="password" id="key2" placeholder="paste a Google or OpenAI key" autocomplete="off" spellcheck="false">
         </div>
         <p class="note" id="quicknote"></p>
       </div>
@@ -265,8 +268,9 @@ input:focus, select:focus{border-color:var(--pick)}
 const live = BOTS.filter(b => b.on);
 
 const state = {
-  key:   localStorage.getItem('agent_key')   || '',
-  model: localStorage.getItem('agent_model') || 'gemini-3.5-flash-lite',
+  key:      localStorage.getItem('agent_key')      || '',
+  model:    localStorage.getItem('agent_model')    || '',
+  provider: localStorage.getItem('agent_provider') || 'google',
 };
 
 async function chooseTool(question) {
@@ -301,57 +305,136 @@ or if nothing fits:
 
 // ---------------------------------------------------------------------------
 //  TALKING TO THE MODEL
-//  The model name is deliberately not written into the code. Model names get
-//  retired, and a name baked into a file is a thing that quietly stops
-//  working months later. This page asks the key which models it can run.
+//
+//  Two companies, Google and OpenAI, and the page works with either. It tells
+//  them apart by the shape of the key, so nobody has to pick from a menu:
+//  a Google AI Studio key starts with AIza, an OpenAI key starts with sk-.
+//
+//  No model name is written into the code either. Model names get retired,
+//  and a name baked into a file is a thing that quietly stops working months
+//  later. The page asks the key what it is allowed to run.
+//
+//  Underneath, the two services want the question in different shapes and
+//  hand the answer back in different shapes. Everything above this comment is
+//  written once and does not care which one is in use. That is the whole
+//  reason for keeping them behind one small door like this.
 // ---------------------------------------------------------------------------
-const API = 'https://generativelanguage.googleapis.com/v1beta';
+
+const PROVIDERS = {
+
+  google: {
+    label: 'Google AI Studio',
+    free: true,
+    owns: (key) => key.startsWith('AIza'),
+    where: 'https://aistudio.google.com/apikey',
+
+    async models(key) {
+      const d = await call(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+      return (d.models || [])
+        .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map((m) => m.name.replace(/^models\//, ''));
+    },
+
+    async ask(key, model, prompt) {
+      const d = await call(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) });
+      const out = d.candidates && d.candidates[0];
+      if (!out || !out.content) throw new Error('The model sent back nothing. It may have refused the question.');
+      return out.content.parts.map((p) => p.text || '').join('');
+    },
+  },
+
+  openai: {
+    label: 'OpenAI',
+    free: false,
+    owns: (key) => key.startsWith('sk-'),
+    where: 'https://platform.openai.com/api-keys',
+
+    async models(key) {
+      const d = await call('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${key}` } });
+      return (d.data || []).map((m) => m.id);
+    },
+
+    async ask(key, model, prompt) {
+      const d = await call('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }),
+      });
+      const out = d.choices && d.choices[0];
+      if (!out || !out.message) throw new Error('The model sent back nothing. It may have refused the question.');
+      return out.message.content || '';
+    },
+  },
+};
+
+function whose(key) {
+  const k = (key || '').trim();
+  for (const id of Object.keys(PROVIDERS)) if (PROVIDERS[id].owns(k)) return id;
+  return null;
+}
+
+// One place where every error from either service is turned into a sentence
+// that says what to do about it. "500 Internal Server Error" helps nobody.
+async function call(url, opts) {
+  let res;
+  try {
+    res = await fetch(url, opts);
+  } catch {
+    throw new Error('Could not reach the AI service at all. Check the internet connection.');
+  }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    const why = data && data.error && (data.error.message || data.error);
+    if (res.status === 401 || res.status === 403)
+      throw new Error(`That key was refused. ${why || 'Check you copied the whole thing.'}`);
+    if (res.status === 404)
+      throw new Error(`There is no model by that name on this key. Pick a different one under setup.`);
+    if (res.status === 429)
+      throw new Error('Too many questions too fast, or the account is out of credit. Wait a minute, then check the balance.');
+    if (res.status === 400)
+      throw new Error(`The service would not accept that. ${why || 'Check the key under setup.'}`);
+    throw new Error(`The service answered with an error (${res.status}). ${why || ''}`.trim());
+  }
+  return data;
+}
 
 async function askModel(prompt) {
   if (!state.key) return offlineChoose(prompt);
-
-  const res = await fetch(`${API}/models/${state.model}:generateContent?key=${encodeURIComponent(state.key)}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-  });
-
-  if (!res.ok) {
-    const why = await res.json().then(d => d.error && d.error.message).catch(() => null);
-    if (res.status === 400) throw new Error(`Google would not accept that. ${why || 'Check the key under setup.'}`);
-    if (res.status === 404) throw new Error(`There is no model called ${state.model} on this key. Pick another one under setup.`);
-    if (res.status === 429) throw new Error('The free allowance is used up for the moment. Wait a minute and ask again.');
-    throw new Error(`Google answered with an error (${res.status}). ${why || ''}`.trim());
-  }
-
-  const data = await res.json();
-  const out = data.candidates && data.candidates[0];
-  if (!out || !out.content) throw new Error('The model sent back nothing. It may have refused the question.');
-  return out.content.parts.map(p => p.text || '').join('');
+  return PROVIDERS[state.provider].ask(state.key, state.model, prompt);
 }
 
-// Ask the key what it can actually run. Cheapest and newest first.
-async function listModels(key) {
-  const res = await fetch(`${API}/models?key=${encodeURIComponent(key)}`);
-  if (!res.ok) {
-    const why = await res.json().then(d => d.error && d.error.message).catch(() => null);
-    throw new Error(why || `Google answered with an error (${res.status}).`);
-  }
-  const data = await res.json();
-  return (data.models || [])
-    .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
-    .map(m => m.name.replace(/^models\//, ''))
-    .filter(n => !/embed|aqa|tts|image|audio|live|vision|gemma|learnlm/i.test(n))
-    .sort((a, b) => rank(a) - rank(b));
+// Ask the key what it can actually run, cheapest and newest first.
+async function listModels(key, provider) {
+  const names = await PROVIDERS[provider].models(key);
+  return names.filter((n) => usable(n, provider)).sort((a, b) => rank(a) - rank(b));
+}
+
+// Both lists come back full of things that cannot hold a conversation:
+// models that turn text into numbers, or into speech, or into pictures.
+const NOT_FOR_CHAT = /embed|aqa|tts|audio|image|dall|moderation|whisper|transcribe|realtime|live|vision|gemma|learnlm|sora|codex|guardrail|computer-use/i;
+
+function usable(name, provider) {
+  if (NOT_FOR_CHAT.test(name)) return false;
+  if (provider === 'openai') return /^(gpt|o\d|chatgpt)/i.test(name);
+  return true;
 }
 
 // Cheap and fast beats clever here, because every question costs one call.
+// The small models are called different things by each company, which is why
+// this looks for several words at once.
+// The hyphen in front of mini is doing real work: the word gemini ends in
+// mini, so looking for it loosely marks every Google model as a small one.
 function rank(name) {
   let s = 0;
-  if (/flash-lite/.test(name)) s += 300;
-  else if (/flash/.test(name)) s += 200;
-  else if (/pro/.test(name))   s += 100;
+  if (/nano/.test(name))                            s += 320;
+  else if (/flash-lite|-mini(?![a-z])/.test(name))  s += 300;
+  else if (/flash/.test(name))                      s += 200;
+  else if (/pro/.test(name))                        s += 100;
   if (/preview|exp|latest|thinking/.test(name)) s -= 60;
+  if (/-\d{4}-\d{2}-\d{2}$/.test(name))         s -= 40;  // a dated snapshot
   s += parseFloat((name.match(/(\d+(?:\.\d+)?)/) || [, 0])[1]) * 5;
   return -s;
 }
@@ -596,15 +679,17 @@ const quickNote = document.getElementById('quicknote');
 
 function brainText() {
   return state.key
-    ? `Every question goes to ${state.model}, which reads the tool list and decides which one to use.`
+    ? `Every question goes to ${state.model} at ${PROVIDERS[state.provider].label}, which reads `
+    + 'the tool list and decides which one to use. Change the model below.'
     : 'With no key there is no model, so right now it is matching keywords. That is '
     + 'enough to show the shape of the thing, but keyword matching is the opposite '
-    + 'of what this project is about. Paste a free AI Studio key to watch it decide.';
+    + 'of what this project is about. Paste a key to watch it decide.';
 }
 
 function paintBrain() {
   const on = !!state.key;
-  document.getElementById('brain-title').textContent = on ? 'It is thinking with Gemini' : 'It is not thinking yet';
+  document.getElementById('brain-title').textContent =
+    on ? `It is thinking with ${PROVIDERS[state.provider].label}` : 'It is not thinking yet';
   document.getElementById('brain-body').textContent = brainText();
   document.getElementById('setup-what').textContent = brainText();
   document.getElementById('quickkey').hidden = on;
@@ -619,15 +704,27 @@ function fillModels(models) {
 async function useKey(raw, noteEl) {
   const key = (raw || '').trim();
   if (!key) return;
+
+  const provider = whose(key);
+  if (!provider) {
+    noteEl.className = 'note bad';
+    noteEl.textContent = 'That does not look like either kind of key. A Google AI Studio '
+      + 'key starts with AIza and an OpenAI key starts with sk-. Check you copied the whole thing.';
+    return;
+  }
+
   noteEl.className = 'note';
-  noteEl.textContent = 'Checking that key with Google...';
+  noteEl.textContent = `${PROVIDERS[provider].label}. Checking that key...`;
+
   try {
-    const models = await listModels(key);
-    if (!models.length) throw new Error('The key works but has no usable models on it.');
+    const models = await listModels(key, provider);
+    if (!models.length) throw new Error('The key works, but there are no models on it this page can talk to.');
     state.key = key;
+    state.provider = provider;
     if (!models.includes(state.model)) state.model = models[0];
     localStorage.setItem('agent_key', state.key);
     localStorage.setItem('agent_model', state.model);
+    localStorage.setItem('agent_provider', state.provider);
     fillModels(models);
     noteEl.className = 'note good';
     noteEl.textContent = `That key works. ${models.length} models on it, using ${state.model}.`;
@@ -654,7 +751,7 @@ modelSel.onchange = () => {
 
 paintBrain();
 if (state.key) {
-  listModels(state.key).then(fillModels).catch(() => {
+  listModels(state.key, state.provider).then(fillModels).catch(() => {
     setupNote.className = 'note bad';
     setupNote.textContent = 'The saved key no longer works. Paste a new one.';
   });

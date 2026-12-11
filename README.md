@@ -37,19 +37,39 @@ Without a key the page matches keywords instead of thinking, and says so on
 screen. That is enough to show the shape of the thing, but keyword matching
 is exactly what an agent is not, so it is worth replacing.
 
-1. Get a free key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
-2. Open the page, click **setup**, paste it in
+Two companies work, and you do not have to tell it which one you are using.
 
-The page checks the key with Google straight away and says what is wrong if
-something is. It then asks the key which models it can run and offers them
-in a dropdown. No model name is written into the code, because model names
-get retired and a name baked into a file is a thing that quietly stops
-working months later. That already happened here: an earlier version of this
-page had `gemini-2.0-flash` in it, and that model has since been shut down.
+| | where to get one | cost |
+|---|---|---|
+| **Google AI Studio** | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | free |
+| **OpenAI** | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | no free tier, the account needs credit on it |
 
-The key is saved in your browser only and goes nowhere except to Google.
-That is fine for your own demo. It is not how you would hand this to other
-people, because anyone who opens the page on your computer can read it.
+Open the page, click **setup**, paste the key in. It works out which company
+the key belongs to from its shape: Google keys start with `AIza`, OpenAI keys
+start with `sk-`. Paste something that is neither and it says so instead of
+failing later with a confusing error.
+
+It then checks the key for real, asks it which models it is allowed to run,
+and offers them in a dropdown with the cheapest one picked first. No model
+name is written into the code, because model names get retired and a name
+baked into a file is a thing that quietly stops working months later. That
+already happened here: an earlier version of this page had `gemini-2.0-flash`
+in it, and that model has since been shut down.
+
+If you are choosing for a class, use Google. It is free, and an OpenAI key
+spends real money on every question.
+
+Worth looking at in `index.html`: the two companies want the question in
+different shapes and hand the answer back in different shapes, but all of
+that lives inside one small object called `PROVIDERS`. The part that decides
+which tool to use is written once and does not know or care which company is
+answering. Swapping one out is a ten line job. That is what the word
+"interface" actually buys you.
+
+The key is saved in your browser only and goes nowhere except to the company
+it belongs to. That is fine for your own demo. It is not how you would hand
+this to other people, because anyone who opens the page on your computer can
+read it.
 
 ## Putting it on your phone
 
