@@ -6,794 +6,99 @@
 <title>Switchboard</title>
 <meta name="description" content="Ask for anything. It works out which of its tools to use.">
 
-<!-- These five lines are what make this installable on a phone.
+<!-- These lines are what make this installable on a phone.
      See manifest.webmanifest and sw.js. -->
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#E8E6F2">
+<meta name="theme-color" content="#070914">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Switchboard">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,300..700&family=Newsreader:opsz,wght@6..72,300..500&display=swap" rel="stylesheet">
-
-<style>
-:root{
-  --stock:#E8E6F2;   /* pale lilac paper, the page itself            */
-  --raise:#FBFAFF;   /* anything lifted off the paper                */
-  --ink:#241B38;     /* text                                         */
-  --soft:#6B6382;    /* quieter text                                 */
-  --line:#D2CFE2;    /* hairlines                                    */
-  --pick:#0C6A51;    /* a tool was chosen. the colour of a decision  */
-  --none:#A83329;    /* nothing fitted                               */
-  --warm:#C8780F;    /* used once, for the thinking dot              */
-  --sans:"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
-  --serif:"Newsreader", Georgia, "Times New Roman", serif;
-}
-*{box-sizing:border-box}
-html,body{height:100%; margin:0}
-body{
-  display:flex; flex-direction:column; height:100dvh; overflow:hidden;
-  background:var(--stock); color:var(--ink);
-  font-family:var(--sans); font-size:16px; line-height:1.5;
-  -webkit-font-smoothing:antialiased;
-}
-a{color:var(--pick); text-decoration-thickness:1px; text-underline-offset:2px}
-button{font-family:inherit; font-size:inherit; cursor:pointer}
-
-/* ---------- header ---------- */
-header{
-  flex:none; border-bottom:1px solid var(--line);
-  padding:14px 16px; padding-top:calc(14px + env(safe-area-inset-top));
-}
-.bar{max-width:660px; margin:0 auto; display:flex; align-items:baseline; gap:12px}
-h1{
-  font-size:21px; font-weight:600; margin:0; letter-spacing:-.015em;
-  font-variation-settings:"opsz" 28;
-}
-.tag{color:var(--soft); font-size:13.5px; flex:1; min-width:0}
-.bar nav{display:flex; gap:14px; flex:none; margin-left:auto}
-.bar nav button{
-  background:none; border:0; padding:0; color:var(--soft); font-size:13.5px;
-  text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px;
-}
-.bar nav button:hover{color:var(--ink); text-decoration-color:var(--soft)}
-@media (max-width:560px){ .tag{display:none} }
-
-/* ---------- panels that drop out of the header ---------- */
-.panel{
-  max-width:660px; margin:14px auto 0; display:none;
-  border-top:1px solid var(--line); padding-top:14px;
-}
-.panel.open{display:block}
-.panel h2{font-size:14px; font-weight:600; margin:0 0 8px}
-.panel p{font-size:13.5px; color:var(--soft); margin:0 0 10px; max-width:58ch}
-.toolgrid{
-  display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:1px 18px;
-  font-size:13.5px;
-}
-.toolgrid span{padding:2px 0}
-
-input[type=text], input[type=password], select{
-  font-family:inherit; font-size:14.5px; color:var(--ink);
-  background:var(--raise); border:1px solid var(--line); border-radius:11px;
-  padding:9px 12px; outline:none; width:100%;
-}
-input:focus, select:focus{border-color:var(--pick)}
-.row{display:flex; gap:8px; align-items:center; flex-wrap:nowrap; margin-bottom:8px}
-.row label{font-size:13px; color:var(--soft); flex:none; min-width:52px}
-.note{font-size:13px; margin:8px 0 0; color:var(--soft)}
-.note.good{color:var(--pick)}
-.note.bad{color:var(--none)}
-
-/* ---------- the stream ---------- */
-#stream{flex:1; overflow-y:auto; overscroll-behavior:contain}
-.col{max-width:660px; margin:0 auto; padding:26px 16px 8px}
-
-/* the empty state carries the setup, so nothing else has to */
-.open-state .lede{
-  font-family:var(--serif); font-size:20px; line-height:1.45; margin:0 0 22px;
-  max-width:32ch; font-variation-settings:"opsz" 24;
-}
-.tries{display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-bottom:28px}
-.tries button{
-  background:none; border:0; padding:0; text-align:left; color:var(--ink);
-  font-size:15px; text-decoration:underline; text-decoration-color:var(--line);
-  text-underline-offset:3px;
-}
-.tries button:hover{text-decoration-color:var(--pick); color:var(--pick)}
-.brainbox{border-top:1px solid var(--line); padding-top:16px}
-.brainbox h2{font-size:14px; font-weight:600; margin:0 0 6px}
-.brainbox p{font-size:13.5px; color:var(--soft); margin:0 0 10px; max-width:58ch}
-
-/* one exchange: what you said, the line to the tool, the answer */
-.turn{margin-bottom:34px}
-.said{
-  text-align:right; font-size:17px; font-weight:500; letter-spacing:-.01em;
-  margin-left:auto; max-width:85%;
-}
-.route{margin-top:2px}
-.route .line{display:block; width:100%; height:44px}
-.route .line path{
-  fill:none; stroke:var(--pick); stroke-width:1.75; stroke-linecap:round;
-  stroke-dasharray:1; stroke-dashoffset:1;
-  animation:draw .75s cubic-bezier(.22,.8,.2,1) forwards;
-}
-.route.bad .line path{stroke:var(--none)}
-.route.wait .line path{stroke:var(--line)}
-@keyframes draw{ to{ stroke-dashoffset:0 } }
-.stamp{display:flex; align-items:baseline; gap:9px; flex-wrap:wrap; font-size:14px}
-.stamp .who{display:inline-flex; align-items:center; gap:7px; font-weight:600; color:var(--pick)}
-.route.bad .stamp .who{color:var(--none)}
-.route.wait .stamp .who{color:var(--soft); font-weight:500}
-.stamp .why{color:var(--soft); font-size:13.5px}
-.dot{
-  width:7px; height:7px; border-radius:50%; background:var(--warm); flex:none;
-  animation:breathe 1.2s ease-in-out infinite;
-}
-@keyframes breathe{0%,100%{opacity:.3}50%{opacity:1}}
-@media (prefers-reduced-motion:reduce){
-  .route .line path{animation:none; stroke-dashoffset:0}
-  .dot{animation:none}
-}
-
-.reply{
-  font-family:var(--serif); font-size:17.5px; line-height:1.6; margin-top:10px;
-  white-space:pre-wrap; font-variation-settings:"opsz" 18;
-}
-.reply.err{font-family:var(--sans); font-size:15px; color:var(--none); line-height:1.5}
-.reply img{display:block; margin-top:14px; max-width:230px; width:100%; border-radius:4px}
-.reply audio{display:block; margin-top:14px; width:100%; max-width:300px; height:34px}
-.late{color:var(--pick); font-family:var(--sans); font-size:14.5px; margin-top:10px}
-
-/* ---------- composer ---------- */
-#composer{
-  flex:none; border-top:1px solid var(--line); background:var(--stock);
-  padding:12px 16px; padding-bottom:calc(12px + env(safe-area-inset-bottom));
-}
-.ask{max-width:660px; margin:0 auto; display:flex; gap:8px; align-items:center}
-.field{
-  flex:1; display:flex; align-items:center; gap:6px;
-  background:var(--raise); border:1px solid var(--line); border-radius:22px;
-  padding:3px 3px 3px 16px;
-}
-.field:focus-within{border-color:var(--pick)}
-.field input{flex:1; border:0; background:none; padding:9px 0; font-size:16px; border-radius:0}
-.field input:focus{border:0}
-.send{
-  flex:none; width:36px; height:36px; border-radius:50%; border:0;
-  background:var(--ink); color:var(--stock); font-size:17px; line-height:1;
-  display:grid; place-items:center;
-}
-.send:disabled{opacity:.3}
-.mic{
-  flex:none; width:42px; height:42px; border-radius:50%;
-  border:1px solid var(--line); background:var(--raise); font-size:16px;
-}
-.mic.on{background:var(--none); border-color:var(--none)}
-</style>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
-<header>
-  <div class="bar">
+<header class="top">
+  <button class="home-btn" id="home-btn" type="button" title="Back to home">⌂ Home</button>
+  <div class="brand">
     <h1>Switchboard</h1>
-    <span class="tag">Ask for anything. It works out who to ask.</span>
-    <nav>
-      <button id="tab-tools" type="button">tools</button>
-      <button id="tab-setup" type="button">setup</button>
-      <button id="tab-install" type="button" hidden>install</button>
-    </nav>
+    <p id="status-line">Say Hey Switchboard, or tap a skill.</p>
   </div>
-
-  <div class="panel" id="p-tools">
-    <h2>The tools it can reach</h2>
-    <p>It is never told which one to use. It gets this list with one line about
-       each job and works the rest out. Rewrite a line in bots.js and it starts
-       behaving differently, with no other code touched. That is the part worth
-       sitting with.</p>
-    <div class="toolgrid" id="toolgrid"></div>
-  </div>
-
-  <div class="panel" id="p-setup">
-    <h2>Which brain it is using</h2>
-    <p id="setup-what"></p>
-    <div class="row">
-      <label for="key">Key</label>
-      <input type="password" id="key" placeholder="paste a Google or OpenAI key" autocomplete="off" spellcheck="false">
-    </div>
-    <div class="row" id="model-row" hidden>
-      <label for="model">Model</label>
-      <select id="model"></select>
-    </div>
-    <p class="note" id="setup-note"></p>
-    <p class="note">Either kind of key works and the page can tell them apart on its own.
-      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>
-      is free. <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI</a>
-      has no free tier, so that one only works if the account has credit on it and
-      every question spends a little.</p>
-    <p class="note">The key is saved in this browser only, and goes nowhere except to the
-      company it belongs to. That is fine for your own demo. It is not how you would hand
-      this to other people, because anyone who opens the page on your computer can read it.</p>
+  <div class="top-actions">
+    <span class="quota" id="quota" hidden></span>
+    <button class="icon-btn" id="help-btn" type="button" title="Skills and wake words">?</button>
+    <button class="icon-btn" id="setup-btn" type="button" title="Settings">⚙</button>
+    <button class="icon-btn" id="install-btn" type="button" title="Install" hidden>⬇</button>
   </div>
 </header>
 
-<main id="stream">
-  <div class="col" id="col">
-
-    <div class="open-state" id="open-state">
-      <p class="lede">You type one thing. It decides which of its tools can
-         answer, calls that one, and shows you what came back.</p>
-
-      <div class="tries" id="tries"></div>
-
-      <div class="brainbox">
-        <h2 id="brain-title"></h2>
-        <p id="brain-body"></p>
-        <div class="row" id="quickkey">
-          <input type="password" id="key2" placeholder="paste a Google or OpenAI key" autocomplete="off" spellcheck="false">
-        </div>
-        <p class="note" id="quicknote"></p>
+<main>
+  <section class="screen on" id="screen-home">
+    <div class="hero">
+      <div class="orb-wrap" id="orb" aria-hidden="true">
+        <div class="ring"></div>
+        <div class="ring two"></div>
+        <div class="orb"></div>
       </div>
+      <h2>What can I wake up?</h2>
+      <p>Ask one thing. I pick the skill that can answer, call it, and show you what came back.</p>
+      <div class="wake">Wake me with “Hey Switchboard”</div>
     </div>
+    <div class="skills" id="skill-grid"></div>
+  </section>
 
-  </div>
+  <section class="screen" id="screen-chat">
+    <div class="chat" id="chat"></div>
+  </section>
+
+  <section class="screen" id="screen-setup">
+    <div class="panel-card">
+      <h2>Settings</h2>
+      <p id="setup-what"></p>
+      <label for="key">Your Gemini or OpenAI key</label>
+      <input type="password" id="key" placeholder="paste a Google or OpenAI key" autocomplete="off" spellcheck="false">
+      <label for="model" id="model-label" hidden>Model</label>
+      <select id="model" hidden></select>
+      <div class="row-btns">
+        <button class="primary" id="save-key" type="button">Save key</button>
+        <button class="danger" id="remove-key" type="button">Remove key</button>
+      </div>
+      <p class="note" id="setup-note"></p>
+      <p class="note" id="quota-note"></p>
+      <p>Google AI Studio keys are free. Get one at
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>.
+        OpenAI keys start with sk- and spend credit.</p>
+      <p>The key stays on this device only. It is sent to the AI company when you ask a question, and nowhere else.
+        Anyone who can open this browser can read it, so do not paste a key into a shared computer or a shared link.</p>
+      <p class="install-hint" id="install-help"></p>
+    </div>
+  </section>
+
+  <section class="screen" id="screen-help">
+    <div class="panel-card">
+      <h2>Skills and wake words</h2>
+      <p>Start with “Hey Switchboard”, then ask. Each card also has its own wake phrase and examples.</p>
+      <div id="help-list"></div>
+    </div>
+  </section>
 </main>
 
 <div id="composer">
   <div class="ask">
     <div class="field">
-      <input type="text" id="box" placeholder="Ask for something" autocomplete="off" enterkeyhint="send">
-      <button class="send" id="go" type="button" title="Ask">&#8599;</button>
+      <input type="text" id="box" placeholder="Hey Switchboard, what's the weather?" autocomplete="off" enterkeyhint="send">
+      <button class="send" id="go" type="button" title="Ask">↑</button>
     </div>
-    <button class="mic" id="mic" type="button" title="Say it out loud">&#127908;</button>
+    <button class="mic" id="mic" type="button" title="Say it out loud">🎤</button>
   </div>
 </div>
 
 <script src="bots.js"></script>
-<script>
-// ===========================================================================
-//  THE ORCHESTRATOR
-//  -------------------------------------------------------------------------
-//  This is the whole idea of the project, and it is not a list of if
-//  statements. It hands the model the question plus a description of every
-//  tool, and the model decides which one fits, or says that none do.
-//
-//  The descriptions in bots.js are the program. You change what this thing
-//  does by rewriting a sentence, not by writing code.
-// ===========================================================================
-
-const live = BOTS.filter(b => b.on);
-
-const state = {
-  key:      localStorage.getItem('agent_key')      || '',
-  model:    localStorage.getItem('agent_model')    || '',
-  provider: localStorage.getItem('agent_provider') || 'google',
-};
-
-async function chooseTool(question) {
-  const menu = live.map(b =>
-    `- ${b.id}: ${b.use}` + (b.needs.length ? `\n  needs: ${b.needs.join('; ')}` : '')
-  ).join('\n');
-
-  const memory = load('memory', []);
-  const known = memory.length
-    ? `\n\nWhat you already know about this person:\n${memory.map(m => '- ' + m).join('\n')}`
-    : '';
-
-  const prompt =
-`You are the part of an assistant that decides which tool to use.
-
-The tools you can reach:
-${menu}${known}
-
-The person said: "${question}"
-
-Pick ONE tool, or none if nothing fits.
-Reply with JSON only, nothing else:
-{"bot":"the id","args":{...},"why":"six words on why"}
-or if nothing fits:
-{"bot":null,"reply":"a short friendly answer saying what you cannot do and what you can"}`;
-
-  const text = await askModel(prompt);
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) throw new Error('The model did not answer in a shape I could read.');
-  return JSON.parse(match[0]);
-}
-
-// ---------------------------------------------------------------------------
-//  TALKING TO THE MODEL
-//
-//  Two companies, Google and OpenAI, and the page works with either. It tells
-//  them apart by the shape of the key, so nobody has to pick from a menu:
-//  a Google AI Studio key starts with AIza, an OpenAI key starts with sk-.
-//
-//  No model name is written into the code either. Model names get retired,
-//  and a name baked into a file is a thing that quietly stops working months
-//  later. The page asks the key what it is allowed to run.
-//
-//  Underneath, the two services want the question in different shapes and
-//  hand the answer back in different shapes. Everything above this comment is
-//  written once and does not care which one is in use. That is the whole
-//  reason for keeping them behind one small door like this.
-// ---------------------------------------------------------------------------
-
-const PROVIDERS = {
-
-  google: {
-    label: 'Google AI Studio',
-    free: true,
-    owns: (key) => key.startsWith('AIza'),
-    where: 'https://aistudio.google.com/apikey',
-
-    async models(key) {
-      const d = await call(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
-      return (d.models || [])
-        .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
-        .map((m) => m.name.replace(/^models\//, ''));
-    },
-
-    async ask(key, model, prompt) {
-      const d = await call(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) });
-      const out = d.candidates && d.candidates[0];
-      if (!out || !out.content) throw new Error('The model sent back nothing. It may have refused the question.');
-      return out.content.parts.map((p) => p.text || '').join('');
-    },
-  },
-
-  openai: {
-    label: 'OpenAI',
-    free: false,
-    owns: (key) => key.startsWith('sk-'),
-    where: 'https://platform.openai.com/api-keys',
-
-    async models(key) {
-      const d = await call('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${key}` } });
-      return (d.data || []).map((m) => m.id);
-    },
-
-    async ask(key, model, prompt) {
-      const d = await call('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }),
-      });
-      const out = d.choices && d.choices[0];
-      if (!out || !out.message) throw new Error('The model sent back nothing. It may have refused the question.');
-      return out.message.content || '';
-    },
-  },
-};
-
-function whose(key) {
-  const k = (key || '').trim();
-  for (const id of Object.keys(PROVIDERS)) if (PROVIDERS[id].owns(k)) return id;
-  return null;
-}
-
-// One place where every error from either service is turned into a sentence
-// that says what to do about it. "500 Internal Server Error" helps nobody.
-async function call(url, opts) {
-  let res;
-  try {
-    res = await fetch(url, opts);
-  } catch {
-    throw new Error('Could not reach the AI service at all. Check the internet connection.');
-  }
-  const data = await res.json().catch(() => null);
-  if (!res.ok) {
-    const why = data && data.error && (data.error.message || data.error);
-    if (res.status === 401 || res.status === 403)
-      throw new Error(`That key was refused. ${why || 'Check you copied the whole thing.'}`);
-    if (res.status === 404)
-      throw new Error(`There is no model by that name on this key. Pick a different one under setup.`);
-    if (res.status === 429)
-      throw new Error('Too many questions too fast, or the account is out of credit. Wait a minute, then check the balance.');
-    if (res.status === 400)
-      throw new Error(`The service would not accept that. ${why || 'Check the key under setup.'}`);
-    throw new Error(`The service answered with an error (${res.status}). ${why || ''}`.trim());
-  }
-  return data;
-}
-
-async function askModel(prompt) {
-  if (!state.key) return offlineChoose(prompt);
-  return PROVIDERS[state.provider].ask(state.key, state.model, prompt);
-}
-
-// Ask the key what it can actually run, cheapest and newest first.
-async function listModels(key, provider) {
-  const names = await PROVIDERS[provider].models(key);
-  return names.filter((n) => usable(n, provider)).sort((a, b) => rank(a) - rank(b));
-}
-
-// Both lists come back full of things that cannot hold a conversation:
-// models that turn text into numbers, or into speech, or into pictures.
-const NOT_FOR_CHAT = /embed|aqa|tts|audio|image|dall|moderation|whisper|transcribe|realtime|live|vision|gemma|learnlm|sora|codex|guardrail|computer-use/i;
-
-function usable(name, provider) {
-  if (NOT_FOR_CHAT.test(name)) return false;
-  if (provider === 'openai') return /^(gpt|o\d|chatgpt)/i.test(name);
-  return true;
-}
-
-// Cheap and fast beats clever here, because every question costs one call.
-// The small models are called different things by each company, which is why
-// this looks for several words at once.
-// The hyphen in front of mini is doing real work: the word gemini ends in
-// mini, so looking for it loosely marks every Google model as a small one.
-function rank(name) {
-  let s = 0;
-  if (/nano/.test(name))                            s += 320;
-  else if (/flash-lite|-mini(?![a-z])/.test(name))  s += 300;
-  else if (/flash/.test(name))                      s += 200;
-  else if (/pro/.test(name))                        s += 100;
-  if (/preview|exp|latest|thinking/.test(name)) s -= 60;
-  if (/-\d{4}-\d{2}-\d{2}$/.test(name))         s -= 40;  // a dated snapshot
-  s += parseFloat((name.match(/(\d+(?:\.\d+)?)/) || [, 0])[1]) * 5;
-  return -s;
-}
-
-// ---------------------------------------------------------------------------
-//  DEMO MODE ONLY. This is not how the real thing works.
-//  With no key there is no model, so this matches words instead. It is here
-//  so the page does something on a machine with nothing set up, and it is
-//  meant to feel brittle, because word matching is what an agent is not.
-// ---------------------------------------------------------------------------
-function offlineChoose(prompt) {
-  const q = (prompt.match(/The person said: "([^"]*)"/) || [, ''])[1].toLowerCase();
-  const hit = (...words) => words.some(w => q.includes(w));
-  const after = (...words) => {
-    let s = q;
-    for (const w of words) { const i = q.indexOf(w); if (i >= 0) { s = q.slice(i + w.length); break; } }
-    return s.replace(/[?.!]/g, '')
-            .replace(/^\s*(with|for|about|some|me|a|an|the)\s+/i, '')
-            .replace(/\s+(to|on|in)\s+(my|the)\s+(list|todo|to do).*$/i, '')
-            .trim();
-  };
-
-  let pick = null;
-  if (hit('play', 'song', 'music', 'listen', 'by '))
-    pick = { bot:'music', args:{ search: after('play','song by','music','listen to') }, why:'sounds like music' };
-  else if (hit('score','won','win','match','game','playing'))
-    pick = { bot:'scores', args:{ league: hit('nba','basketball') ? 'nba' : hit('nfl') ? 'nfl' : 'epl' }, why:'asking about sport' };
-  else if (hit('pokemon','pikachu','charizard','bulbasaur','squirtle','eevee','mewtwo','snorlax'))
-    pick = { bot:'pokemon', args:{ name:(q.match(/pikachu|charizard|bulbasaur|squirtle|eevee|mewtwo|snorlax/) || ['pikachu'])[0] }, why:'a pokemon was named' };
-  else if (hit('quiz','test me','trivia'))
-    pick = { bot:'trivia', args:{}, why:'wants a question' };
-  else if (hit('joke','funny','laugh'))
-    pick = { bot:'joke', args:{}, why:'wants a joke' };
-  else if (hit('dog','puppy','cute animal'))
-    pick = { bot:'dog', args:{}, why:'wants a dog' };
-  else if (hit('recipe','cook','eat','food','dinner'))
-    pick = { bot:'food', args:{ dish: after('cook','make','recipe for','with') }, why:'about food' };
-  else if (hit('weather','rain','cold','hot','coat','temperature')) {
-    const m = q.match(/\b(?:in|at)\s+([a-z\s]+)/);
-    const fromMemory = (load('memory', []).join(' ').match(/lives? in ([a-z\s]+)/i) || [])[1];
-    pick = { bot:'weather', args:{ place:(m && m[1].trim()) || fromMemory || 'London' }, why:'asking about weather' };
-  }
-  else if (hit('news','headline','happening'))
-    pick = { bot:'news', args:{ topic: after('news about','news on','about') }, why:'wants news' };
-  else if (hit('remember','my name is','i live','i like'))
-    pick = { bot:'remember', args:{ fact: q.replace(/^remember (that )?/, '') }, why:'a fact to keep' };
-  else if (hit('list','todo','to do','task'))
-    pick = { bot:'list', args:{ action: hit('add') ? 'add' : hit('done','finished','tick') ? 'done' : 'show',
-                                item: after('add','done','finished') }, why:'about the list' };
-  else if (hit('translate','in spanish','in french','in hindi','say '))
-    pick = { bot:'translate', args:{ phrase: after('translate','say'),
-             language:(q.match(/spanish|french|hindi|german|japanese|italian/) || ['spanish'])[0] }, why:'wants a translation' };
-  else if (hit('dollar','rupee','euro','pound','convert','worth in')) {
-    const n = (q.match(/(\d+(?:\.\d+)?)/) || [, '10'])[1];
-    pick = { bot:'money', args:{ amount:+n, from: hit('dollar') ? 'USD' : hit('euro') ? 'EUR' : 'GBP',
-             to: hit('rupee') ? 'INR' : hit('euro') ? 'EUR' : 'USD' }, why:'money conversion' };
-  }
-  else if (hit('holiday','day off','break'))
-    pick = { bot:'holiday', args:{ country:'US' }, why:'asking about holidays' };
-  else if (hit('what is','who is','what are','tell me about'))
-    pick = { bot:'lookup', args:{ thing: after('what is','who is','what are','tell me about') }, why:'a what is question' };
-
-  return JSON.stringify(pick || { bot:null,
-    reply:'I have no tool for that. Try music, sport, the weather, news, Pokemon, a recipe, or ask me to remember something.' });
-}
-
-// ===========================================================================
-//  RUNNING ONE QUESTION
-// ===========================================================================
-
-const col    = document.getElementById('col');
-const opener = document.getElementById('open-state');
-const box    = document.getElementById('box');
-const go     = document.getElementById('go');
-const stream = document.getElementById('stream');
-
-async function handle(question) {
-  question = (question || '').trim();
-  if (!question || go.disabled) return;
-
-  opener.hidden = true;
-  box.value = '';
-  go.disabled = true;
-
-  const turn = document.createElement('div');
-  turn.className = 'turn';
-  turn.appendChild(el('div', 'said', question));
-
-  const route = el('div', 'route wait');
-  route.innerHTML = trace()
-    + '<div class="stamp"><span class="who"><span class="dot"></span>working out who to ask</span></div>';
-  turn.appendChild(route);
-  col.appendChild(turn);
-  scrollDown();
-
-  try {
-    const choice = await chooseTool(question);
-
-    // An assistant that says it cannot do something is worth more than one
-    // that invents an answer. This branch matters as much as the other one.
-    if (!choice || !choice.bot) {
-      mark(route, null);
-      turn.appendChild(el('div', 'reply', (choice && choice.reply) || 'I cannot help with that one.'));
-      return;
-    }
-
-    const bot = live.find(b => b.id === choice.bot);
-    if (!bot) {
-      mark(route, null);
-      turn.appendChild(el('div', 'reply err',
-        `It picked a tool called "${choice.bot}", which does not exist. That is a real bug and worth noticing.`));
-      return;
-    }
-
-    mark(route, bot, choice.why);
-    const result = await bot.run(choice.args || {});
-
-    // The translate tool has no website behind it. It hands the job back to
-    // the model, which is a second call, and worth seeing as one.
-    if (result.ask) {
-      turn.appendChild(el('div', 'reply', await askModel(result.ask)));
-      return;
-    }
-
-    const reply = el('div', 'reply', result.text);
-    if (result.art) {
-      const i = document.createElement('img');
-      i.src = result.art; i.alt = ''; i.loading = 'lazy';
-      i.onerror = () => i.remove();
-      reply.appendChild(i);
-    }
-    if (result.audio) {
-      const a = document.createElement('audio');
-      a.controls = true; a.src = result.audio;
-      reply.appendChild(a);
-    }
-    turn.appendChild(reply);
-
-    if (result.secret) {
-      setTimeout(() => { turn.appendChild(el('div', 'late', result.secret)); scrollDown(); }, 3500);
-    }
-
-  } catch (err) {
-    if (route.classList.contains('wait')) mark(route, null);
-    turn.appendChild(el('div', 'reply err', err.message));
-  } finally {
-    go.disabled = false;
-    scrollDown();
-  }
-}
-
-// ---------- drawing it ----------
-// The line is the only thing on this page that moves. It draws from under the
-// question across to the tool that got picked, because that hand off is the
-// one idea the whole project is built on.
-
-function trace() {
-  // The viewBox is as wide as the column so the curve is not squashed flat.
-  // It leaves the question level, drops once, then runs into the tool name.
-  return '<svg class="line" viewBox="0 0 660 44" preserveAspectRatio="none" aria-hidden="true">'
-       + '<path pathLength="1" d="M652 7 C 470 7 410 38 8 38"/></svg>';
-}
-
-function mark(route, bot, why) {
-  route.className = 'route' + (bot ? '' : ' bad');
-  route.innerHTML = trace() + '<div class="stamp"><span class="who"></span><span class="why"></span></div>';
-  route.querySelector('.who').textContent = bot ? `${bot.icon} ${bot.name}` : 'nothing fitted';
-  route.querySelector('.why').textContent = bot && why ? why : '';
-}
-
-function el(tag, cls, text) {
-  const d = document.createElement(tag);
-  d.className = cls;
-  if (text != null) d.textContent = text;
-  return d;
-}
-
-function scrollDown() { stream.scrollTop = stream.scrollHeight; }
-
-// ---------- the examples ----------
-
-[ 'Is Charizard any good?',
-  'Play something by Olivia Rodrigo',
-  'Did Arsenal win?',
-  'Remember that I live in Fremont',
-  'Do I need a coat today?',
-  'Book me a flight to Paris',
-].forEach(q => {
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.textContent = q;
-  b.onclick = () => handle(q);
-  document.getElementById('tries').appendChild(b);
-});
-
-go.onclick = () => handle(box.value);
-box.onkeydown = e => { if (e.key === 'Enter') handle(box.value); };
-
-document.getElementById('toolgrid').innerHTML =
-  live.map(b => `<span>${b.icon} ${b.name}</span>`).join('');
-
-// ---------- saying it out loud ----------
-
-const mic = document.getElementById('mic');
-const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
-if (Speech) {
-  const rec = new Speech();
-  rec.lang = 'en-US';
-  rec.interimResults = false;
-  let on = false;
-  const stop = () => { on = false; mic.classList.remove('on'); };
-  mic.onclick = () => {
-    if (on) { rec.stop(); stop(); }
-    else { on = true; mic.classList.add('on'); try { rec.start(); } catch { stop(); } }
-  };
-  rec.onresult = e => { stop(); handle(e.results[0][0].transcript); };
-  rec.onerror = stop;
-  rec.onend = stop;
-} else {
-  mic.hidden = true;
-}
-
-// ===========================================================================
-//  SETUP
-// ===========================================================================
-
-const panels = { tools:'p-tools', setup:'p-setup' };
-Object.keys(panels).forEach(name => {
-  document.getElementById('tab-' + name).onclick = () => {
-    const me = document.getElementById(panels[name]);
-    const wasOpen = me.classList.contains('open');
-    Object.values(panels).forEach(id => document.getElementById(id).classList.remove('open'));
-    if (!wasOpen) me.classList.add('open');
-  };
-});
-
-const keyInputs = [document.getElementById('key'), document.getElementById('key2')];
-const modelRow  = document.getElementById('model-row');
-const modelSel  = document.getElementById('model');
-const setupNote = document.getElementById('setup-note');
-const quickNote = document.getElementById('quicknote');
-
-function brainText() {
-  return state.key
-    ? `Every question goes to ${state.model} at ${PROVIDERS[state.provider].label}, which reads `
-    + 'the tool list and decides which one to use. Change the model below.'
-    : 'With no key there is no model, so right now it is matching keywords. That is '
-    + 'enough to show the shape of the thing, but keyword matching is the opposite '
-    + 'of what this project is about. Paste a key to watch it decide.';
-}
-
-function paintBrain() {
-  const on = !!state.key;
-  document.getElementById('brain-title').textContent =
-    on ? `It is thinking with ${PROVIDERS[state.provider].label}` : 'It is not thinking yet';
-  document.getElementById('brain-body').textContent = brainText();
-  document.getElementById('setup-what').textContent = brainText();
-  document.getElementById('quickkey').hidden = on;
-  modelRow.hidden = !on;
-}
-
-function fillModels(models) {
-  modelSel.innerHTML = models.map(m =>
-    `<option value="${m}"${m === state.model ? ' selected' : ''}>${m}</option>`).join('');
-}
-
-async function useKey(raw, noteEl) {
-  const key = (raw || '').trim();
-  if (!key) return;
-
-  const provider = whose(key);
-  if (!provider) {
-    noteEl.className = 'note bad';
-    noteEl.textContent = 'That does not look like either kind of key. A Google AI Studio '
-      + 'key starts with AIza and an OpenAI key starts with sk-. Check you copied the whole thing.';
-    return;
-  }
-
-  noteEl.className = 'note';
-  noteEl.textContent = `${PROVIDERS[provider].label}. Checking that key...`;
-
-  try {
-    const models = await listModels(key, provider);
-    if (!models.length) throw new Error('The key works, but there are no models on it this page can talk to.');
-    state.key = key;
-    state.provider = provider;
-    if (!models.includes(state.model)) state.model = models[0];
-    localStorage.setItem('agent_key', state.key);
-    localStorage.setItem('agent_model', state.model);
-    localStorage.setItem('agent_provider', state.provider);
-    fillModels(models);
-    noteEl.className = 'note good';
-    noteEl.textContent = `That key works. ${models.length} models on it, using ${state.model}.`;
-    paintBrain();
-  } catch (e) {
-    noteEl.className = 'note bad';
-    noteEl.textContent = `That key did not work. ${e.message}`;
-  }
-}
-
-keyInputs.forEach((input, n) => {
-  if (!input) return;
-  const note = n === 0 ? setupNote : quickNote;
-  const fire = () => useKey(input.value, note);
-  input.onchange = fire;
-  input.onkeydown = e => { if (e.key === 'Enter') fire(); };
-});
-
-modelSel.onchange = () => {
-  state.model = modelSel.value;
-  localStorage.setItem('agent_model', state.model);
-  paintBrain();
-};
-
-paintBrain();
-if (state.key) {
-  listModels(state.key, state.provider).then(fillModels).catch(() => {
-    setupNote.className = 'note bad';
-    setupNote.textContent = 'The saved key no longer works. Paste a new one.';
-  });
-}
-
-// ===========================================================================
-//  INSTALLING IT
-//  A page served over https with a manifest and a service worker can be
-//  added to a phone home screen and opened with no browser around it. No app
-//  store, nothing to pay for, nothing to sign.
-// ===========================================================================
-
-if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
-}
-
-const installTab = document.getElementById('tab-install');
-let installPrompt = null;
-
-window.addEventListener('beforeinstallprompt', e => {
-  e.preventDefault();
-  installPrompt = e;
-  installTab.hidden = false;
-});
-
-installTab.onclick = () => {
-  if (installPrompt) { installPrompt.prompt(); installPrompt = null; installTab.hidden = true; }
-};
-
-// iPhone never fires that event, so it has to be told in words. Most of the
-// people building this are on iPhones, so this is not an edge case.
-const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-if (isIOS && !installed) {
-  installTab.hidden = false;
-  installTab.onclick = () => {
-    document.getElementById('p-tools').classList.remove('open');
-    document.getElementById('p-setup').classList.add('open');
-    setupNote.className = 'note';
-    setupNote.textContent = 'To put this on your home screen: tap the share button at the bottom of Safari, then Add to Home Screen.';
-  };
-}
-</script>
+<script src="app.js"></script>
 </body>
 </html>

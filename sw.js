@@ -5,22 +5,20 @@
 //  It sits between the page and the internet and gets asked about every
 //  request the page makes, so it can answer from a copy it saved earlier.
 //
-//  Two rules, and the difference between them matters:
-//
-//    the page itself  -> try the internet first, fall back to the saved copy
-//    everything else  -> use the saved copy first, it never changes
-//
-//  Most tutorials save the page too, and then you push a change, reload, and
-//  see the old version, and spend an hour wondering what you broke. Asking
-//  the internet first about the page is what stops that happening.
+//  The old version saved our own files first and only asked the internet
+//  about the HTML page. That meant a phone could keep yesterday's bots.js
+//  after a push, and the only fix was uninstalling the app. Now every file
+//  from this site is asked of the internet first, and the saved copy is only
+//  used when there is no signal.
 // ===========================================================================
 
-const VERSION = 'switchboard-v1';
+const VERSION = 'switchboard-v2';
 
-// Enough to open and show something with no internet at all.
 const SHELL = [
   './',
   'index.html',
+  'styles.css',
+  'app.js',
   'bots.js',
   'manifest.webmanifest',
   'icon.svg',
@@ -34,7 +32,6 @@ self.addEventListener('install', (e) => {
   );
 });
 
-// Throw away caches from older versions, or they pile up forever.
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
@@ -51,29 +48,18 @@ self.addEventListener('fetch', (e) => {
 
   const url = new URL(req.url);
 
-  // Anything on another website is a tool doing its job, or Google answering
-  // a question. None of that should be saved. An old weather report is worse
+  // Anything on another website is a tool doing its job, or the model
+  // answering. None of that should be saved. An old weather report is worse
   // than no weather report.
   if (url.origin !== self.location.origin) return;
 
-  // The page: internet first.
-  if (req.mode === 'navigate') {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          caches.open(VERSION).then((c) => c.put(req, res.clone()));
-          return res;
-        })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match('index.html')))
-    );
-    return;
-  }
-
-  // Our own files: saved copy first.
+  // Internet first, saved copy if the phone is offline.
   e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      if (res.ok) caches.open(VERSION).then((c) => c.put(req, res.clone()));
-      return res;
-    }))
+    fetch(req)
+      .then((res) => {
+        if (res.ok) caches.open(VERSION).then((c) => c.put(req, res.clone()));
+        return res;
+      })
+      .catch(() => caches.match(req).then((hit) => hit || caches.match('index.html')))
   );
 });
