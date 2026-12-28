@@ -308,7 +308,13 @@ const BOTS = [
 
   {
     id: 'remember', name: 'Remember', icon: '\u{1F9F7}', on: true, changes: true,
-    use: 'When someone tells you a fact about themselves to keep: where they live, what they like, their birthday, their pet.',
+    // "Only for statements" is doing real work here. Without it the model used
+    // this tool to answer "where do I live", because writing something down is
+    // the only tool that touches memory at all, so it looked like the closest
+    // thing. It wrote the answer down instead of saying it.
+    use: 'When someone TELLS you a fact about themselves to keep: where they live, '
+       + 'what they like, their birthday, their pet. Only for statements. Never for '
+       + 'a question, even a question about a fact they told you before.',
     needs: ['fact: the thing to remember, written as a short sentence'],
     async run({ fact }) {
       const m = load('memory', []);
@@ -320,9 +326,9 @@ const BOTS = [
 
   {
     id: 'recall', name: 'What it knows', icon: '\u{1F9E0}', on: true,
-    use: 'When someone asks what you know or remember about them, or asks you a '
-       + 'question about something they told you earlier, such as where they live, '
-       + 'what their pet is called, or when their birthday is.',
+    use: 'When someone ASKS to be shown everything you have remembered about them. '
+       + 'Only for the whole list. If they ask about one particular fact and you '
+       + 'already know the answer, tell them yourself instead of using this.',
     needs: [],
     // A memory you can write to and never read is not a memory, it is a bin.
     // There was a tool here that saved facts and nothing that gave them back,

@@ -290,7 +290,7 @@ input:focus, select:focus{border-color:var(--pick)}
 // saved copy of a page for hours, so "I fixed that" and "you are looking at
 // the fix" are two different claims, and an afternoon goes on the gap between
 // them. Bump it with every change worth telling someone about.
-const BUILD = '10, 28 December';
+const BUILD = '11, 28 December';
 
 const live = BOTS.filter(b => b.on);
 
@@ -331,11 +331,21 @@ ${menu}${known}
 
 The person said: "${question}"
 
-Pick ONE tool, or none if nothing fits.
+Work through these in order:
+1. If the answer is already in what you know about this person above, do NOT
+   use a tool. Just answer them.
+2. Otherwise, if one of the tools would get the answer, pick exactly that one.
+3. Only if neither is true, say what you cannot do.
+
+Never use a tool that writes something down to answer a question. If they are
+asking rather than telling, you are not being given a fact to keep.
+
 Reply with JSON only, nothing else:
 {"bot":"the id","args":{...},"why":"six words on why"}
-or if nothing fits:
-{"bot":null,"reply":"a short friendly answer saying what you cannot do and what you can"}`;
+or, when you already know the answer:
+{"bot":null,"answered":true,"reply":"the answer, in a sentence or two"}
+or, when you cannot help:
+{"bot":null,"reply":"a short friendly note on what you cannot do and what you can"}`;
 
   const text = await askModel(prompt);
   const match = text.match(/\{[\s\S]*\}/);
@@ -741,7 +751,12 @@ async function handle(question) {
     // An assistant that says it cannot do something is worth more than one
     // that invents an answer. This branch matters as much as the other one.
     if (!choice || !choice.bot) {
-      mark(route, null);
+      // Two different things wear the same shape here, and they are worth
+      // telling apart on screen: knowing the answer already, and not being
+      // able to help at all. Calling the first one "nothing fitted" reads as
+      // a failure when it is the assistant at its best.
+      if (choice && choice.answered) markDirect(route);
+      else mark(route, null);
       turn.appendChild(el('div', 'reply', (choice && choice.reply) || 'I cannot help with that one.'));
       return;
     }
@@ -817,6 +832,14 @@ function mark(route, bot, why) {
 // which is an answer. A service refusing to talk to us is not that. Showing
 // the same words for both tells somebody their question was no good when the
 // truth is that nobody ever got to read it.
+// It knew the answer and used no tool. Worth its own words on screen: this is
+// the assistant doing well, not failing to find something.
+function markDirect(route) {
+  route.className = 'route';
+  route.innerHTML = trace() + '<div class="stamp"><span class="who"></span></div>';
+  route.querySelector('.who').textContent = 'answered from memory, no tool needed';
+}
+
 function markFailed(route) {
   route.className = 'route bad';
   route.innerHTML = trace() + '<div class="stamp"><span class="who"></span></div>';
