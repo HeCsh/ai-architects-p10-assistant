@@ -187,20 +187,35 @@ const BOTS = [
     // answer that arrives without an error is not the same as a right answer.
     async run({ topic }) {
       const q = String(topic || 'world').trim() || 'world';
-      const r = await getJson('https://api.gdeltproject.org/api/v2/doc/doc'
-        + `?query=${encodeURIComponent(q)}&mode=artlist&maxrecords=20&sort=datedesc&format=json`);
 
-      const all = (r.articles || []).filter((a) => a && a.title);
-      // GDELT watches the news of the whole world, so most of what comes back
-      // is not in English. You can ask it to filter, but that puts a colon in
-      // the web address and some networks refuse addresses with one in, so the
-      // filtering happens here instead where nothing can block it.
-      const english = all.filter((a) => !a.language || /english/i.test(a.language));
-      const picked = (english.length ? english : all).slice(0, 5);
+      try {
+        const r = await getJson('https://api.gdeltproject.org/api/v2/doc/doc'
+          + `?query=${encodeURIComponent(q)}&mode=artlist&maxrecords=20&sort=datedesc&format=json`);
 
-      if (!picked.length) return { text: `I cannot find any news about ${q} right now.` };
-      return { text: picked.map((a) =>
-        `\u2022 ${a.title}\n   ${a.domain || 'somewhere'}, ${ago(a.seendate)}`).join('\n\n') };
+        const all = (r.articles || []).filter((a) => a && a.title);
+        // GDELT watches the news of the whole world, so most of what comes
+        // back is not in English. You can ask it to filter, but that puts a
+        // colon in the web address and some networks refuse addresses with one
+        // in, so the filtering happens here where nothing can block it.
+        const english = all.filter((a) => !a.language || /english/i.test(a.language));
+        const picked = (english.length ? english : all).slice(0, 5);
+
+        if (picked.length) {
+          return { text: picked.map((a) =>
+            `\u2022 ${a.title}\n   ${a.domain || 'somewhere'}, ${ago(a.seendate)}`).join('\n\n') };
+        }
+      } catch { /* fall through to the second source */ }
+
+      // If GDELT cannot be reached, fall back to Hacker News rather than
+      // return nothing. It is a technology forum, not a newspaper, so say so
+      // instead of passing its posts off as the news. A tool that explains
+      // what it just gave you is worth more than one that quietly substitutes.
+      const h = await getJson(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&tags=story&hitsPerPage=4`);
+      const hits = (h.hits || []).filter((x) => x.title);
+      if (!hits.length) return { text: `I cannot find any news about ${q} right now.` };
+      return { text: 'I could not reach the news service, so this is from Hacker News, '
+                   + 'which is a technology forum rather than a newspaper.\n\n'
+                   + hits.map((x) => '\u2022 ' + x.title).join('\n') };
     },
   },
 
