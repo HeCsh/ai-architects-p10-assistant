@@ -303,9 +303,19 @@ input:focus, select:focus{border-color:var(--pick)}
 // saved copy of a page for hours, so "I fixed that" and "you are looking at
 // the fix" are two different claims, and an afternoon goes on the gap between
 // them. Bump it with every change worth telling someone about.
-const BUILD = '13, 28 December';
+const BUILD = '14, 28 December';
 
 const live = BOTS.filter(b => b.on);
+
+// The last few exchanges, so a follow-up has something to follow. Kept in
+// memory only: close the page and the conversation is gone, which is the
+// right default for something that lives on a shared family laptop.
+const TALK = [];
+
+function keepTalk(q, a) {
+  TALK.push({ q, a: String(a || '').replace(/\s+/g, ' ').slice(0, 300) });
+  while (TALK.length > 8) TALK.shift();
+}
 
 const state = {
   key:      localStorage.getItem('agent_key')      || '',
@@ -336,11 +346,20 @@ async function chooseTool(question) {
     ? `\n\nWhat you already know about this person:\n${memory.map(m => '- ' + m).join('\n')}`
     : '';
 
+  // Every question used to be sent on its own, with nothing said before it.
+  // So "and in Tokyo?" meant nothing, "what about tomorrow" meant nothing,
+  // and anything that leaned on the last answer fell over. That is not a
+  // weak model, that is a model being handed half a conversation.
+  const earlier = TALK.length
+    ? '\n\nWhat was said just before this:\n'
+      + TALK.slice(-4).map((t) => `They said: ${t.q}\nYou answered: ${t.a}`).join('\n')
+    : '';
+
   const prompt =
 `You are the part of an assistant that decides which tool to use.
 
 The tools you can reach:
-${menu}${known}
+${menu}${known}${earlier}
 
 The person said: "${question}"
 
@@ -368,7 +387,7 @@ they are asking rather than telling, nothing is being handed to you to keep.
 Reply with JSON only, nothing else:
 {"bot":"the id","args":{...},"why":"six words on why"}
 or, when you already know the answer:
-{"bot":null,"answered":true,"reply":"the answer, in a sentence or two"}
+{"bot":null,"answered":true,"reply":"your answer, written properly, sounding like a person"}
 or, when you cannot help:
 {"bot":null,"reply":"a short friendly note on what you cannot do and what you can"}`;
 
@@ -565,10 +584,15 @@ function usable(name, provider) {
 // mini, so looking for it loosely marks every Google model as a small one.
 function rank(name) {
   let s = 0;
-  if (/-nano(?![a-z])/.test(name))                  s += 320;
-  else if (/flash-lite|-mini(?![a-z])/.test(name))  s += 300;
-  else if (/flash/.test(name))                      s += 200;
-  else if (/pro/.test(name))                        s += 100;
+  // Ranked for how well it answers, not for how little it costs. The small
+  // models route well enough, and routing was all this did at first. It now
+  // has to read what a tool sent back and say something useful about it, and
+  // that is where a bigger model earns its keep. Pro goes last on purpose:
+  // it is the one most likely to have no free allowance at all.
+  if (/flash/.test(name) && !/flash-lite/.test(name)) s += 320;
+  else if (/flash-lite|-mini(?![a-z])/.test(name))    s += 240;
+  else if (/-nano(?![a-z])/.test(name))               s += 200;
+  else if (/pro/.test(name))                          s += 100;
   if (/preview|exp|latest|thinking/.test(name)) s -= 60;
   if (/-\d{4}-\d{2}-\d{2}$/.test(name))         s -= 40;  // a dated snapshot
   s += parseFloat((name.match(/(\d+(?:\.\d+)?)/) || [, 0])[1]) * 5;
@@ -683,6 +707,7 @@ const homeTab = document.getElementById('tab-home');
 // ---------------------------------------------------------------------------
 
 function goHome() {
+  TALK.length = 0;  // going home starts a fresh conversation, not a clean screen
   col.querySelectorAll('.turn').forEach((t) => t.remove());
   opener.hidden = false;
   homeTab.hidden = true;
@@ -770,6 +795,8 @@ async function handle(question) {
     return;
   }
 
+  let said = null;  // what it ended up answering, kept for the next question
+
   try {
     const choice = await chooseTool(question);
 
@@ -782,7 +809,8 @@ async function handle(question) {
       // a failure when it is the assistant at its best.
       if (choice && choice.answered) markDirect(route);
       else mark(route, null);
-      turn.appendChild(el('div', 'reply', (choice && choice.reply) || 'I cannot help with that one.'));
+      said = (choice && choice.reply) || 'I cannot help with that one.';
+      turn.appendChild(el('div', 'reply', said));
       return;
     }
 
@@ -800,7 +828,8 @@ async function handle(question) {
     // The translate tool has no website behind it. It hands the job back to
     // the model, which is a second call, and worth seeing as one.
     if (result.ask) {
-      turn.appendChild(el('div', 'reply', await askModel(result.ask)));
+      said = await askModel(result.ask);
+      turn.appendChild(el('div', 'reply', said));
       return;
     }
 
@@ -827,6 +856,7 @@ async function handle(question) {
       }
     }
 
+    said = words;
     const reply = el('div', 'reply', words);
     if (raw) reply.appendChild(rawBlock(raw));
     if (result.art) {
@@ -853,6 +883,7 @@ async function handle(question) {
     if (route.classList.contains('wait')) markFailed(route);
     turn.appendChild(el('div', 'reply err', err.message));
   } finally {
+    if (said) keepTalk(question, said);
     go.disabled = false;
     scrollDown();
   }
@@ -896,10 +927,13 @@ You used the ${bot.name} tool, and this is what came back:
 
 ${raw}
 
-Answer them in one or two sentences, in plain words, as though you had just
-looked it up yourself. Use ONLY what is above. Do not add anything else you
-know, and do not pad it out. If what came back does not actually answer what
-they asked, say that instead.`);
+Answer them properly, the way you would if you had just looked it up yourself.
+Lead with the thing they actually asked for, then say what is genuinely worth
+knowing about it. Sound like a person, not a search result.
+
+Use ONLY what is above. Do not add facts you were not given here, and if what
+came back does not actually answer what they asked, say so plainly rather than
+making the best of it.`);
 }
 
 function rawBlock(text) {
