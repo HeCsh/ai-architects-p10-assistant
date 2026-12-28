@@ -15,7 +15,7 @@
 //  the internet first about the page is what stops that happening.
 // ===========================================================================
 
-const VERSION = 'switchboard-v1';
+const VERSION = 'switchboard-v2';
 
 // Enough to open and show something with no internet at all.
 const SHELL = [
@@ -69,11 +69,22 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Our own files: saved copy first.
+  // Our own files: answer from the saved copy straight away, and at the same
+  // time quietly fetch a fresh one for next time.
+  //
+  // This used to be saved copy only. The page itself was asked for over the
+  // internet, so index.html did update, but bots.js never did: once it was
+  // saved it was served forever. That is why a change pushed to GitHub never
+  // reached a phone that already had the app, and the only way out was to
+  // delete it and install it again. The app now catches up on its own, one
+  // open behind.
   e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      if (res.ok) caches.open(VERSION).then((c) => c.put(req, res.clone()));
-      return res;
-    }))
+    caches.match(req).then((hit) => {
+      const fresh = fetch(req).then((res) => {
+        if (res.ok) caches.open(VERSION).then((c) => c.put(req, res.clone()));
+        return res;
+      }).catch(() => hit);
+      return hit || fresh;
+    })
   );
 });

@@ -97,13 +97,20 @@ input:focus, select:focus{border-color:var(--pick)}
   font-family:var(--serif); font-size:20px; line-height:1.45; margin:0 0 22px;
   max-width:32ch; font-variation-settings:"opsz" 24;
 }
-.tries{display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-bottom:28px}
-.tries button{
-  background:none; border:0; padding:0; text-align:left; color:var(--ink);
-  font-size:15px; text-decoration:underline; text-decoration-color:var(--line);
-  text-underline-offset:3px;
+.hint{
+  font-size:12.5px; color:var(--soft); margin:0 0 4px; letter-spacing:.02em;
 }
-.tries button:hover{text-decoration-color:var(--pick); color:var(--pick)}
+.tries{display:block; margin-bottom:28px}
+.tries button{
+  display:grid; grid-template-columns:24px 1fr; align-items:baseline; gap:11px;
+  width:100%; background:none; border:0; border-bottom:1px solid var(--line);
+  padding:11px 0; text-align:left; color:var(--ink); font-size:15.5px;
+}
+.tries button:last-child{border-bottom:0}
+.tries button:hover{color:var(--pick)}
+.tries button:hover .mark{opacity:1}
+.tries .mark{font-size:14px; opacity:.75; line-height:1.4}
+.tries .sub{display:block; color:var(--soft); font-size:12.5px; margin-top:2px}
 .brainbox{border-top:1px solid var(--line); padding-top:16px}
 .brainbox h2{font-size:14px; font-weight:600; margin:0 0 6px}
 .brainbox p{font-size:13.5px; color:var(--soft); margin:0 0 10px; max-width:58ch}
@@ -182,6 +189,7 @@ input:focus, select:focus{border-color:var(--pick)}
     <h1>Switchboard</h1>
     <span class="tag">Ask for anything. It works out who to ask.</span>
     <nav>
+      <button id="tab-home" type="button" hidden>home</button>
       <button id="tab-tools" type="button">tools</button>
       <button id="tab-setup" type="button">setup</button>
       <button id="tab-install" type="button" hidden>install</button>
@@ -208,7 +216,12 @@ input:focus, select:focus{border-color:var(--pick)}
       <label for="model">Model</label>
       <select id="model"></select>
     </div>
+    <div class="row" id="cap-row" hidden>
+      <label for="cap">Per day</label>
+      <input type="number" id="cap" min="1" max="500" step="1">
+    </div>
     <p class="note" id="setup-note"></p>
+    <p class="note" id="usage-note"></p>
     <p class="note">Either kind of key works and the page can tell them apart on its own.
       <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>
       is free. <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI</a>
@@ -224,9 +237,10 @@ input:focus, select:focus{border-color:var(--pick)}
   <div class="col" id="col">
 
     <div class="open-state" id="open-state">
-      <p class="lede">You type one thing. It decides which of its tools can
+      <p class="lede">Ask for one thing. It works out which of its tools can
          answer, calls that one, and shows you what came back.</p>
 
+      <p class="hint">Try one of these</p>
       <div class="tries" id="tries"></div>
 
       <div class="brainbox">
@@ -505,19 +519,73 @@ function offlineChoose(prompt) {
 //  RUNNING ONE QUESTION
 // ===========================================================================
 
-const col    = document.getElementById('col');
-const opener = document.getElementById('open-state');
-const box    = document.getElementById('box');
-const go     = document.getElementById('go');
-const stream = document.getElementById('stream');
+const col     = document.getElementById('col');
+const opener  = document.getElementById('open-state');
+const box     = document.getElementById('box');
+const go      = document.getElementById('go');
+const stream  = document.getElementById('stream');
+const homeTab = document.getElementById('tab-home');
+
+// ---------------------------------------------------------------------------
+//  GETTING BACK HOME
+//  On a phone there is no address bar to tidy up after you, so an app that
+//  cannot go back to its own front page can only be closed and opened again.
+//
+//  The back button needed the same thing. Android closes an installed app
+//  when back is pressed and the page has nowhere to go, so the first question
+//  asked puts one step into the history. Back then returns here, and only a
+//  second press leaves. That one pushState is the whole fix.
+// ---------------------------------------------------------------------------
+
+function goHome() {
+  col.querySelectorAll('.turn').forEach((t) => t.remove());
+  opener.hidden = false;
+  homeTab.hidden = true;
+  box.value = '';
+  stream.scrollTop = 0;
+  shutPanels();
+}
+
+homeTab.onclick = () => {
+  if (history.state && history.state.view === 'chat') history.back();
+  else goHome();
+};
+document.querySelector('h1').onclick = () => homeTab.onclick();
+document.querySelector('h1').style.cursor = 'pointer';
+
+window.addEventListener('popstate', goHome);
+history.replaceState({ view: 'home' }, '');
+
+// ---------------------------------------------------------------------------
+//  THE DAILY LIMIT
+//  A guard, not a lock. It counts in this browser, so it stops one person
+//  spending a day's free allowance in ten minutes by holding down the button.
+//  Anyone who opens the code can see how to get round it, and that is fine:
+//  the point is to make the cost of a question visible, not to police it.
+// ---------------------------------------------------------------------------
+
+const DEFAULT_CAP = 10;
+const today = () => new Date().toISOString().slice(0, 10);
+const capOf = () => Math.max(1, +(localStorage.getItem('agent_cap') || DEFAULT_CAP));
+
+function usage() {
+  const u = load('usage', null);
+  return (u && u.day === today()) ? u : { day: today(), used: 0 };
+}
 
 async function handle(question) {
   question = (question || '').trim();
   if (!question || go.disabled) return;
 
   opener.hidden = true;
+  homeTab.hidden = false;
+  shutPanels();
   box.value = '';
   go.disabled = true;
+
+  if (!history.state || history.state.view !== 'chat') {
+    history.pushState({ view: 'chat' }, '');
+  }
 
   const turn = document.createElement('div');
   turn.className = 'turn';
@@ -529,6 +597,24 @@ async function handle(question) {
   turn.appendChild(route);
   col.appendChild(turn);
   scrollDown();
+
+  // Spend one of today's questions. With no key nothing is being spent, so
+  // demo mode is not counted.
+  if (state.key) {
+    const u = usage();
+    if (u.used >= capOf()) {
+      mark(route, null);
+      turn.appendChild(el('div', 'reply err',
+        `That is ${capOf()} questions today, which is the limit set under setup. `
+      + 'It starts again tomorrow, or you can raise it there.'));
+      go.disabled = false;
+      scrollDown();
+      return;
+    }
+    u.used += 1;
+    save('usage', u);
+    paintUsage();
+  }
 
   try {
     const choice = await chooseTool(question);
@@ -616,16 +702,30 @@ function scrollDown() { stream.scrollTop = stream.scrollHeight; }
 
 // ---------- the examples ----------
 
-[ 'Is Charizard any good?',
-  'Play something by Olivia Rodrigo',
-  'Did Arsenal win?',
-  'Remember that I live in Fremont',
-  'Do I need a coat today?',
-  'Book me a flight to Paris',
-].forEach(q => {
+// The icon on each row is taken from the tool that should answer it, so this
+// list cannot drift out of step with bots.js. The last one is here on purpose:
+// a thing it cannot do belongs on the front page as much as a thing it can.
+[ ['pokemon', 'Is Charizard any good?'],
+  ['time',    'What time is it in Tokyo?'],
+  ['weather', 'Do I need a coat today?'],
+  ['news',    'Any news about football?'],
+  ['lookup',  'What is a black hole?'],
+  ['remember','Remember that I live in Fremont'],
+  [null,      'Book me a flight to Paris', 'nothing fits this one, on purpose'],
+].forEach(([id, q, sub]) => {
+  const bot = id && live.find(b => b.id === id);
   const b = document.createElement('button');
   b.type = 'button';
-  b.textContent = q;
+  b.innerHTML = '<span class="mark"></span><span class="said-q"></span>';
+  b.querySelector('.mark').textContent = bot ? bot.icon : '\u2300';
+  const label = b.querySelector('.said-q');
+  label.textContent = q;
+  if (sub) {
+    const s = document.createElement('span');
+    s.className = 'sub';
+    s.textContent = sub;
+    label.appendChild(s);
+  }
   b.onclick = () => handle(q);
   document.getElementById('tries').appendChild(b);
 });
@@ -662,14 +762,41 @@ if (Speech) {
 // ===========================================================================
 
 const panels = { tools:'p-tools', setup:'p-setup' };
+
+function shutPanels() {
+  Object.values(panels).forEach(id => document.getElementById(id).classList.remove('open'));
+}
+
 Object.keys(panels).forEach(name => {
   document.getElementById('tab-' + name).onclick = () => {
     const me = document.getElementById(panels[name]);
     const wasOpen = me.classList.contains('open');
-    Object.values(panels).forEach(id => document.getElementById(id).classList.remove('open'));
+    shutPanels();
     if (!wasOpen) me.classList.add('open');
   };
 });
+
+// ---------- how many questions are left today ----------
+
+const capBox    = document.getElementById('cap');
+const capRow    = document.getElementById('cap-row');
+const usageNote = document.getElementById('usage-note');
+
+function paintUsage() {
+  capRow.hidden = !state.key;
+  capBox.value = capOf();
+  if (!state.key) { usageNote.textContent = ''; return; }
+  const left = Math.max(0, capOf() - usage().used);
+  usageNote.className = left ? 'note' : 'note bad';
+  usageNote.textContent = left
+    ? `${left} of ${capOf()} questions left today.`
+    : `No questions left today. Raise the number above, or wait until tomorrow.`;
+}
+
+capBox.onchange = () => {
+  localStorage.setItem('agent_cap', String(Math.max(1, Math.min(500, +capBox.value || DEFAULT_CAP))));
+  paintUsage();
+};
 
 const keyInputs = [document.getElementById('key'), document.getElementById('key2')];
 const modelRow  = document.getElementById('model-row');
@@ -713,25 +840,35 @@ async function useKey(raw, noteEl) {
     return;
   }
 
+  // Save it the moment it looks like a key, before checking whether it works.
+  //
+  // Checking needs the internet, and the check can fail for reasons that have
+  // nothing to do with the key: the service busy, the free allowance used up
+  // for that minute, a phone with one bar of signal. Saving only after a
+  // successful check is why a key could be typed in, appear to be accepted,
+  // and then be gone the next time the app was opened.
+  state.key = key;
+  state.provider = provider;
+  localStorage.setItem('agent_key', key);
+  localStorage.setItem('agent_provider', provider);
+  paintBrain();
+  paintUsage();
+
   noteEl.className = 'note';
-  noteEl.textContent = `${PROVIDERS[provider].label}. Checking that key...`;
+  noteEl.textContent = `${PROVIDERS[provider].label}. Key saved. Checking it...`;
 
   try {
     const models = await listModels(key, provider);
     if (!models.length) throw new Error('The key works, but there are no models on it this page can talk to.');
-    state.key = key;
-    state.provider = provider;
     if (!models.includes(state.model)) state.model = models[0];
-    localStorage.setItem('agent_key', state.key);
     localStorage.setItem('agent_model', state.model);
-    localStorage.setItem('agent_provider', state.provider);
     fillModels(models);
     noteEl.className = 'note good';
     noteEl.textContent = `That key works. ${models.length} models on it, using ${state.model}.`;
     paintBrain();
   } catch (e) {
     noteEl.className = 'note bad';
-    noteEl.textContent = `That key did not work. ${e.message}`;
+    noteEl.textContent = `Saved, but the check did not go through. ${e.message}`;
   }
 }
 
@@ -750,10 +887,20 @@ modelSel.onchange = () => {
 };
 
 paintBrain();
+paintUsage();
 if (state.key) {
-  listModels(state.key, state.provider).then(fillModels).catch(() => {
-    setupNote.className = 'note bad';
-    setupNote.textContent = 'The saved key no longer works. Paste a new one.';
+  listModels(state.key, state.provider).then((models) => {
+    if (!state.model || !models.includes(state.model)) {
+      state.model = models[0];
+      localStorage.setItem('agent_model', state.model);
+      paintBrain();
+    }
+    fillModels(models);
+  }).catch(() => {
+    // The key is kept. A failed check here usually means the network, not
+    // a bad key, and throwing the key away over it is how people lose it.
+    setupNote.className = 'note';
+    setupNote.textContent = 'Could not reach the service to check the saved key. It is still here.';
   });
 }
 

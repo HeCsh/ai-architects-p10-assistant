@@ -26,6 +26,11 @@ const BOTS = [
     id: 'music', name: 'Music', icon: '\u{1F3B5}', on: true,
     use: 'Finding a song, an artist or an album, or when someone wants to hear something. Plays a short clip.',
     needs: ['search: the song or artist to look for'],
+    // Apple does not ask for a key here, but it does count how often one
+    // internet connection asks, and when it has had enough it answers 403
+    // rather than saying so. A class all on the same school wifi looks to
+    // Apple like one person asking fifty times a minute, so this is the bot
+    // most likely to look broken when it is working exactly as designed.
     async run({ search }) {
       const r = await getJson(`https://itunes.apple.com/search?term=${encodeURIComponent(search)}&limit=1&entity=song`);
       const t = r.results && r.results[0];
@@ -131,6 +136,26 @@ const BOTS = [
   // ---------- THE USEFUL ONES ----------
 
   {
+    id: 'time', name: 'Time', icon: '\u{23F0}', on: true,
+    use: 'What time it is, here or anywhere else in the world. Also what day or date it is.',
+    needs: ['place: the town or city. Leave this out for the time where the person is.'],
+    // Worth pointing out in the lesson: this one barely uses the internet.
+    // Every browser already carries the time zones of the world, so the only
+    // thing missing is which zone a place is in, and the same lookup the
+    // weather bot already uses hands that over. Reaching for a website is a
+    // habit. Sometimes the answer is on the machine in front of you.
+    async run({ place }) {
+      if (!place || !String(place).trim()) {
+        return { text: `Where you are, it is ${clock(Intl.DateTimeFormat().resolvedOptions().timeZone)}.` };
+      }
+      const g = await getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(place)}&count=1`);
+      const spot = g.results && g.results[0];
+      if (!spot) return { text: `I cannot find a place called "${place}".` };
+      return { text: `In ${spot.name} it is ${clock(spot.timezone)}.` };
+    },
+  },
+
+  {
     id: 'weather', name: 'Weather', icon: '\u{1F326}', on: true,
     use: 'The weather, the temperature, whether it will rain, or whether someone needs a coat.',
     needs: ['place: the town or city. If the person did not say one, use what you remember about them.'],
@@ -153,17 +178,29 @@ const BOTS = [
     needs: ['topic: what the news should be about'],
     // Note for whoever builds this with learners: most news sites refuse to be
     // read by a web page from another site. That rule is called CORS, and it is
-    // why the news bot here uses a search that does allow it. In lessons 1 to 4
-    // the news came from the robot on the server, which is not stopped by that
-    // rule. Same information, different door.
+    // why this cannot simply read the BBC. GDELT watches news from all over the
+    // world and does allow it. In lessons 1 to 4 the news came from the robot on
+    // the server, which is not stopped by that rule. Same news, different door.
+    //
+    // This used to search Hacker News, which does allow it but is a forum about
+    // technology, so asking for news about football got you nothing real. An
+    // answer that arrives without an error is not the same as a right answer.
     async run({ topic }) {
-      const r = await getJson(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(topic)}&tags=story&hitsPerPage=4`);
-      const hits = (r.hits || []).filter((h) => h.title);
-      return {
-        text: hits.length
-          ? hits.map((h) => '• ' + h.title).join('\n')
-          : `Nothing in the news about ${topic} right now.`,
-      };
+      const q = String(topic || 'world').trim() || 'world';
+      const r = await getJson('https://api.gdeltproject.org/api/v2/doc/doc'
+        + `?query=${encodeURIComponent(q)}&mode=artlist&maxrecords=20&sort=datedesc&format=json`);
+
+      const all = (r.articles || []).filter((a) => a && a.title);
+      // GDELT watches the news of the whole world, so most of what comes back
+      // is not in English. You can ask it to filter, but that puts a colon in
+      // the web address and some networks refuse addresses with one in, so the
+      // filtering happens here instead where nothing can block it.
+      const english = all.filter((a) => !a.language || /english/i.test(a.language));
+      const picked = (english.length ? english : all).slice(0, 5);
+
+      if (!picked.length) return { text: `I cannot find any news about ${q} right now.` };
+      return { text: picked.map((a) =>
+        `\u2022 ${a.title}\n   ${a.domain || 'somewhere'}, ${ago(a.seendate)}`).join('\n\n') };
     },
   },
 
@@ -171,18 +208,41 @@ const BOTS = [
     id: 'lookup', name: 'Look it up', icon: '\u{1F50D}', on: true,
     use: 'Explaining what something is: a fact, a place, a person, an idea. The everyday what is question.',
     needs: ['thing: what to look up'],
-    // Wikipedia wants its page names tidy: no "a" or "the" at the front, a
-    // capital letter at the start, and underscores instead of spaces. Give it
-    // "a black hole" and it tries to send you somewhere else, and that redirect
-    // is not allowed to be read by a web page, so the whole thing just fails.
+    // This bot used to tidy the title by hand and ask for the page directly,
+    // and it failed constantly. Ask Wikipedia for "world war 2" and it wants to
+    // send you on to "World War II", and a redirect to another site is one of
+    // the things a web page is not allowed to follow. So it did not come back
+    // with the wrong answer. It came back with nothing, which looked like a
+    // broken bot rather than a redirect nobody could see.
+    //
+    // The fix is to let Wikipedia do the redirecting on its own server, which
+    // is what redirects=1 asks for. And if the page does not exist at all, it
+    // searches instead, so a whole question still finds something.
     async run({ thing }) {
-      const title = String(thing).trim()
+      // The quick door first. It works for anything named exactly right.
+      const tidy = String(thing).trim()
         .replace(/^(a|an|the)\s+/i, '')
         .replace(/\s+/g, '_')
         .replace(/^./, (c) => c.toUpperCase());
-      const r = await getJson(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`);
-      if (!r.extract) return { text: `Nothing found about ${thing}.` };
-      return { text: r.extract, art: r.thumbnail && r.thumbnail.source };
+      try {
+        const r = await getJson(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(tidy)}`);
+        if (r.extract) return { text: r.extract.slice(0, 700), art: r.thumbnail && r.thumbnail.source };
+      } catch { /* no page by that exact name, so try the other door */ }
+
+      // The older door. Slower, but it redirects and searches for us.
+      const base = 'https://en.wikipedia.org/w/api.php?origin=*&format=json'
+        + '&action=query&prop=extracts%7Cpageimages&exintro&explaintext'
+        + '&piprop=thumbnail&pithumbsize=320';
+
+      let page = onlyPage(await getJson(`${base}&redirects=1&titles=${encodeURIComponent(thing)}`));
+
+      if (!page || page.missing !== undefined || !page.extract) {
+        page = onlyPage(await getJson(`${base}&generator=search&gsrlimit=1&gsrsearch=${encodeURIComponent(thing)}`));
+      }
+      if (!page || !page.extract) return { text: `I could not find anything about ${thing}.` };
+
+      const first = page.extract.split('\n').filter((l) => l.trim())[0] || page.extract;
+      return { text: first.slice(0, 700), art: page.thumbnail && page.thumbnail.source };
     },
   },
 
@@ -201,9 +261,18 @@ const BOTS = [
   {
     id: 'translate', name: 'Translate', icon: '\u{1F310}', on: true,
     use: 'Saying something in another language.',
-    needs: ['phrase: what to translate', 'language: the language to put it into'],
+    // The phrase line is written this hard on purpose. Asked to say good
+    // morning in Spanish, the model used to hand over the whole question as
+    // the phrase, so the thing came back as a Spanish translation of "how do
+    // you say good morning in Spanish". It was in the right language and it
+    // was the wrong answer. An example in the description fixed it.
+    needs: ['phrase: ONLY the words to be translated, never the whole question. '
+          + 'For "how do you say good morning in Spanish" the phrase is "good morning".',
+            'language: the language to put it into'],
     async run({ phrase, language }) {
-      return { ask: `Translate this into ${language}. Reply with only the translation.\n\n${phrase}` };
+      return { ask: `Translate the following into ${language}.\n`
+             + 'Give the translation and nothing else. Do not explain it and do not '
+             + 'repeat the original.\n\n' + phrase };
     },
   },
 
@@ -275,17 +344,46 @@ async function getJson(url) {
     // and it is why some perfectly good websites cannot be used here.
     throw new Error('I could not reach that website. It may be down, or it may not allow being read from a web page.');
   }
-  if (res.status === 429) {
-    // Worth knowing: free services count requests per internet connection, not
-    // per person. A whole class on the same school wifi looks like one very
-    // busy visitor, so this can appear even though nobody did anything wrong.
-    throw new Error('That website has had too many requests from this network and is asking us to wait. Try again in a minute.');
+  // Worth knowing: free services count requests per internet connection, not
+  // per person. A whole class on the same school wifi looks like one very busy
+  // visitor, so both of these can appear although nobody did anything wrong.
+  // Some sites say 429, which means slow down. Others, Apple among them, just
+  // say 403, which usually means not allowed, so it reads like a broken bot.
+  if (res.status === 429 || res.status === 403) {
+    throw new Error('That website has had too many requests from this network and is turning us away. '
+                  + 'Nothing is broken. Wait a minute and ask again.');
   }
   if (!res.ok) throw new Error(`That website answered with an error (${res.status}).`);
   return res.json();
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// Wikipedia hands back its pages in an object keyed by page number, which is
+// no use when you asked about one thing. This digs the one page out.
+function onlyPage(r) {
+  const pages = r && r.query && r.query.pages;
+  return pages ? Object.values(pages)[0] : null;
+}
+
+// The time somewhere, written the way a person would say it.
+function clock(zone) {
+  const now = new Date();
+  const at = (opts) => new Intl.DateTimeFormat('en-GB', { timeZone: zone, ...opts }).format(now);
+  return `${at({ hour: 'numeric', minute: '2-digit', hour12: true })}`
+       + ` on ${at({ weekday: 'long', day: 'numeric', month: 'long' })}`;
+}
+
+// GDELT stamps its articles 20261228T013000Z. Turn that into "3 hours ago".
+function ago(stamp) {
+  const m = String(stamp || '').match(/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/);
+  if (!m) return 'just now';
+  const then = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+  const mins = Math.max(0, Math.round((Date.now() - then) / 60000));
+  if (mins < 60) return `${mins} minutes ago`;
+  if (mins < 60 * 48) return `${Math.round(mins / 60)} hours ago`;
+  return `${Math.round(mins / 1440)} days ago`;
+}
 
 function unescapeHtml(s) {
   const d = document.createElement('textarea');

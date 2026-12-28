@@ -1,6 +1,6 @@
 # Switchboard
 
-A personal assistant with fifteen small tools behind it. You ask for one
+A personal assistant with sixteen small tools behind it. You ask for one
 thing. It works out which tool can answer, calls that one, and shows you
 what came back.
 
@@ -22,7 +22,7 @@ use: 'The weather, the temperature, whether it will rain, or whether
 ```
 
 That sentence is not a comment. It is handed to the model along with the
-other fourteen, and the model reads all fifteen and picks one. Nothing in
+other fifteen, and the model reads all sixteen and picks one. Nothing in
 the code says "if the person said weather, call the weather tool."
 
 So you change what this thing does by rewriting a sentence. Try narrowing
@@ -84,6 +84,42 @@ things do that: `manifest.webmanifest` says what it is called and which icon
 to use, `sw.js` keeps a copy of the page so it opens with no internet, and a
 few meta tags in `index.html` tell iPhone about it.
 
+## Things that only show up once it is on a phone
+
+Four problems that were invisible on a laptop and obvious within a minute of
+installing it on an Android phone. All four are worth a mention in the lesson,
+because they are the difference between a web page and an app.
+
+**There was no way home.** On a phone there is no address bar to clear, so an
+app that cannot return to its own front page can only be closed and opened
+again. There is now a **home** link in the header, and the title is a button.
+
+**Back closed the app.** Android quits an installed app when back is pressed
+and the page has nowhere to go. The page now puts one step into its history
+when the first question is asked, so back returns to the front page and only a
+second press leaves. That is one line, and it is the entire fix.
+
+**The key did not survive a restart.** It was only saved after it had been
+checked against the service, so any hiccup during the check, a busy service or
+a phone with one bar, meant it was never saved at all. It is now saved as soon
+as it looks like a key, and checked afterwards.
+
+**Updates needed a reinstall.** The service worker asked the internet for the
+page but served `bots.js` from its saved copy forever, so a change pushed to
+GitHub reached the website and never reached an installed phone. It now
+refreshes its saved copies in the background, so the app catches up on its own,
+one open behind.
+
+## How many questions a day
+
+Under **setup** there is a daily limit, set to 10 to begin with. It counts in
+the browser and resets each day, and demo mode is not counted because it costs
+nothing.
+
+It is a guard, not a lock. Anyone who opens the code can see how to get round
+it. The point is to make the cost of a question visible, not to police it, and
+10 is low on purpose for a first lesson. Raise it in the same place.
+
 ## Adding a tool
 
 In `bots.js`, copy an existing block and change four things:
@@ -105,7 +141,7 @@ good websites refuse, and the error that comes back says so.
 
 ```
 index.html             the page, and the part that decides
-bots.js                the fifteen tools. the only file most people touch
+bots.js                the sixteen tools. the only file most people touch
 manifest.webmanifest   what it is called once installed
 sw.js                  keeps a copy so it opens offline
 icon.svg + the pngs    the app icon
