@@ -303,7 +303,7 @@ input:focus, select:focus{border-color:var(--pick)}
 // saved copy of a page for hours, so "I fixed that" and "you are looking at
 // the fix" are two different claims, and an afternoon goes on the gap between
 // them. Bump it with every change worth telling someone about.
-const BUILD = '14, 28 December';
+const BUILD = '15, 28 December';
 
 const live = BOTS.filter(b => b.on);
 
@@ -312,9 +312,15 @@ const live = BOTS.filter(b => b.on);
 // right default for something that lives on a shared family laptop.
 const TALK = [];
 
-function keepTalk(q, a) {
-  TALK.push({ q, a: String(a || '').replace(/\s+/g, ' ').slice(0, 300) });
-  while (TALK.length > 8) TALK.shift();
+const tidy = (s, n) => String(s || '').replace(/\s+/g, ' ').slice(0, n);
+
+// The raw tool output is kept as well as the answer. Asked to elaborate, the
+// model had only its own three line summary to work from, so it could not say
+// anything more than it had already said, and asked what was meant instead.
+// The material it summarised from is what elaborating actually needs.
+function keepTalk(q, a, raw) {
+  TALK.push({ q, a: tidy(a, 700), raw: raw ? tidy(raw, 900) : null });
+  while (TALK.length > 6) TALK.shift();
 }
 
 const state = {
@@ -352,7 +358,11 @@ async function chooseTool(question) {
   // weak model, that is a model being handed half a conversation.
   const earlier = TALK.length
     ? '\n\nWhat was said just before this:\n'
-      + TALK.slice(-4).map((t) => `They said: ${t.q}\nYou answered: ${t.a}`).join('\n')
+      + TALK.slice(-3).map((t, i, all) =>
+          `They said: ${t.q}\nYou answered: ${t.a}`
+          + (i === all.length - 1 && t.raw
+             ? `\n(what the tool had sent back, in full: ${t.raw})` : '')
+        ).join('\n')
     : '';
 
   const prompt =
@@ -379,6 +389,10 @@ Work through these in order.
 Filling in a tool: take what it needs from what they said. If something is
 missing and they told you earlier, use that. Never leave a needed value empty,
 never make one up, and never name a tool that is not on the list above.
+
+If they are asking you to say more about your last answer, to explain it, to
+go on or to elaborate, do that yourself from what is written above. Use no
+tool, and do not ask them what they meant: they meant the thing you just said.
 
 If two tools could work, pick the one that answers the main thing they asked.
 Never use a tool that writes something down in order to answer a question: if
@@ -795,7 +809,8 @@ async function handle(question) {
     return;
   }
 
-  let said = null;  // what it ended up answering, kept for the next question
+  let said = null;     // what it ended up answering, kept for the next question
+  let lastRaw = null;  // and what the tool sent back, so a follow-up has material
 
   try {
     const choice = await chooseTool(question);
@@ -851,6 +866,7 @@ async function handle(question) {
       try {
         words = await digest(question, bot, result.text);
         raw = result.text;
+        lastRaw = result.text;
       } catch {
         words = result.text;  // the second call failed, so show what came back
       }
@@ -883,7 +899,7 @@ async function handle(question) {
     if (route.classList.contains('wait')) markFailed(route);
     turn.appendChild(el('div', 'reply err', err.message));
   } finally {
-    if (said) keepTalk(question, said);
+    if (said) keepTalk(question, said, lastRaw);
     go.disabled = false;
     scrollDown();
   }

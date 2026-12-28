@@ -198,6 +198,9 @@ const BOTS = [
     async run({ topic }) {
       const q = String(topic || 'world').trim() || 'world';
 
+      // Three sources, tried in turn. Not belt and braces: no single free news
+      // source survives a whole class asking at once, and the one that is best
+      // when it works is also the quickest to turn people away.
       try {
         const r = await getJson('https://api.gdeltproject.org/api/v2/doc/doc'
           + `?query=${encodeURIComponent(q)}&mode=artlist&maxrecords=20&sort=datedesc&format=json`);
@@ -214,17 +217,24 @@ const BOTS = [
           return { text: picked.map((a) =>
             `\u2022 ${a.title}\n   ${a.domain || 'somewhere'}, ${ago(a.seendate)}`).join('\n\n') };
         }
-      } catch { /* fall through to the second source */ }
+      } catch { /* GDELT turns people away quickly. Try the next one. */ }
 
-      // If GDELT cannot be reached, fall back to Hacker News rather than
-      // return nothing. It is a technology forum, not a newspaper, so say so
-      // instead of passing its posts off as the news. A tool that explains
-      // what it just gave you is worth more than one that quietly substitutes.
+      // Second: the BBC's own headlines.
+      try {
+        const items = await bbc(q);
+        if (items.length) return { text: 'From BBC News.\n\n' + items.join('\n\n') };
+      } catch { /* and on to the last one */ }
+
+      // Last: Hacker News. It is a technology forum, not a newspaper, so say
+      // so rather than pass its posts off as the news. A tool that tells you
+      // where an answer came from is worth more than one that quietly
+      // substitutes a worse source and hopes nobody notices.
       const h = await getJson(`https://hn.algolia.com/api/v1/search?query=${encodeURIComponent(q)}&tags=story&hitsPerPage=4`);
       const hits = (h.hits || []).filter((x) => x.title);
       if (!hits.length) return { text: `I cannot find any news about ${q} right now.` };
-      return { text: 'I could not reach the news service, so this is from Hacker News, '
-                   + 'which is a technology forum rather than a newspaper.\n\n'
+      return { text: 'I could not reach either news service, so this is from Hacker News, '
+                   + 'which is a technology forum rather than a newspaper. It may have '
+                   + 'nothing to do with what was asked.\n\n'
                    + hits.map((x) => '\u2022 ' + x.title).join('\n') };
     },
   },
@@ -416,6 +426,61 @@ async function getJson(url) {
 }
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ---------------------------------------------------------------------------
+//  THE BBC, READ THE LONG WAY ROUND
+//
+//  The BBC publishes its headlines as a feed, and will not let a web page from
+//  another site read it. That is CORS again, the same wall as everywhere else
+//  in this project. allorigins is a public helper that fetches a page and
+//  passes it on with permission attached.
+//
+//  Worth being honest about in the lesson: this is somebody else's free
+//  service, it can be slow or down, and every request goes through a stranger's
+//  computer. Fine for headlines that are public anyway. Never for anything
+//  private, and never with a key attached. The proper fix is a server of your
+//  own, which is what lesson 14 is for.
+// ---------------------------------------------------------------------------
+const BBC_FEEDS = {
+  football: 'sport/football', soccer: 'sport/football', sport: 'sport',
+  cricket: 'sport/cricket', tennis: 'sport/tennis', rugby: 'sport/rugby-union',
+  formula: 'sport/formula1', f1: 'sport/formula1',
+  tech: 'news/technology', technology: 'news/technology',
+  science: 'news/science_and_environment', environment: 'news/science_and_environment',
+  climate: 'news/science_and_environment', business: 'news/business',
+  politics: 'news/politics', health: 'news/health',
+  entertainment: 'news/entertainment_and_arts', film: 'news/entertainment_and_arts',
+  movies: 'news/entertainment_and_arts', music: 'news/entertainment_and_arts',
+  uk: 'news/uk', world: 'news/world',
+};
+
+async function bbc(topic) {
+  const low = String(topic).toLowerCase();
+  const words = low.split(/\s+/).filter((w) => w.length > 3);
+  const key = Object.keys(BBC_FEEDS).find((k) => low.includes(k));
+  const feed = BBC_FEEDS[key] || 'news/world';
+
+  const res = await fetch('https://api.allorigins.win/raw?url='
+    + encodeURIComponent(`https://feeds.bbci.co.uk/${feed}/rss.xml`));
+  if (!res.ok) throw new Error('the feed helper would not answer');
+
+  const xml = new DOMParser().parseFromString(await res.text(), 'text/xml');
+  let items = Array.from(xml.querySelectorAll('item')).map((it) => ({
+    title: (it.querySelector('title') || {}).textContent || '',
+    when: (it.querySelector('pubDate') || {}).textContent || '',
+  })).filter((x) => x.title.trim());
+
+  // A feed was matched by name, so it is already about the right thing. If it
+  // was not, this is the general feed, and only the headlines that mention
+  // what was asked about are any use.
+  if (!key && words.length) {
+    const hits = items.filter((x) => words.some((w) => x.title.toLowerCase().includes(w)));
+    if (hits.length) items = hits;
+  }
+
+  return items.slice(0, 5).map((x) =>
+    `\u2022 ${x.title.trim()}` + (x.when ? `\n   ${x.when.replace(/\s*[+-]\d{4}$/, '').trim()}` : ''));
+}
 
 // Wikipedia hands back its pages in an object keyed by page number, which is
 // no use when you asked about one thing. This digs the one page out.
