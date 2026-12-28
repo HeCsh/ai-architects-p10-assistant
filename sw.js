@@ -15,7 +15,7 @@
 //  the internet first about the page is what stops that happening.
 // ===========================================================================
 
-const VERSION = 'switchboard-v2';
+const VERSION = 'switchboard-v3';
 
 // Enough to open and show something with no internet at all.
 const SHELL = [

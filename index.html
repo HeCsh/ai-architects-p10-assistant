@@ -226,6 +226,7 @@ input:focus, select:focus{border-color:var(--pick)}
     </div>
     <p class="note" id="setup-note"></p>
     <p class="note" id="usage-note"></p>
+    <p class="note" id="build-note"></p>
     <p class="note">Either kind of key works and the page works out which on its own.
       <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>
       is free. <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI</a>
@@ -284,6 +285,12 @@ input:focus, select:focus{border-color:var(--pick)}
 //  The descriptions in bots.js are the program. You change what this thing
 //  does by rewriting a sentence, not by writing code.
 // ===========================================================================
+
+// Which build this is. Put on the screen on purpose: a browser can serve a
+// saved copy of a page for hours, so "I fixed that" and "you are looking at
+// the fix" are two different claims, and an afternoon goes on the gap between
+// them. Bump it with every change worth telling someone about.
+const BUILD = '10, 28 December';
 
 const live = BOTS.filter(b => b.on);
 
@@ -1038,6 +1045,9 @@ modelSel.onchange = () => {
   paintBrain();
 };
 
+document.getElementById('build-note').textContent =
+  `Build ${BUILD}${FRAMED ? ', running inside a preview panel' : ''}.`;
+
 // Say it before anyone wastes an evening on it, not after.
 if (FRAMED) {
   const warn = 'This is running inside a preview panel, which usually will not let a '
@@ -1083,6 +1093,15 @@ if (state.key) {
 // ===========================================================================
 
 if ('serviceWorker' in navigator) {
+  // When a new version takes over, reload once so you are looking at it.
+  // Without this the app runs one open behind, which is how somebody spends
+  // an afternoon testing a bug that was fixed before they started.
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (reloading) return;
+    reloading = true;
+    location.reload();
+  });
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
 
