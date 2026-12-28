@@ -482,7 +482,9 @@ async function askModel(prompt) {
   // keyword matching keeps the thing usable and, more to the point, keeps
   // the screen honest: it says it is matching keywords, and it is.
   if (!state.key || !state.ok) return offlineChoose(prompt);
-  return PROVIDERS[state.provider].ask(state.key, state.model, prompt);
+  const answer = await PROVIDERS[state.provider].ask(state.key, state.model, prompt);
+  spend();  // only now, because only now has anything been used
+  return answer;
 }
 
 // Ask the key what it can actually run, cheapest and newest first.
@@ -548,6 +550,11 @@ function offlineChoose(prompt) {
 
   const q = said[1].toLowerCase();
   const hit = (...words) => words.some(w => q.includes(w));
+
+  // A question about a fact is not a fact. "Where do I live" contains the
+  // words "i live", which is how asking what it knew ended up teaching it
+  // something instead.
+  const asking = /^(what|where|who|when|which|whose|do|does|did|is|are|can|tell me)\b/.test(q.trim());
   const after = (...words) => {
     let s = q;
     for (const w of words) { const i = q.indexOf(w); if (i >= 0) { s = q.slice(i + w.length); break; } }
@@ -558,7 +565,14 @@ function offlineChoose(prompt) {
   };
 
   let pick = null;
-  if (hit('play', 'song', 'music', 'listen', 'by '))
+  // A sentence that starts with "remember" is not ambiguous, so it is settled
+  // before anything else gets a look. Without this, "remember my dog is called
+  // Biscuit" fetches a picture of a dog, because the word dog appears earlier
+  // in the list below. A fair demonstration of how brittle keyword matching
+  // is, and a terrible first thirty seconds.
+  if (!asking && /^remember\b/.test(q.trim()))
+    pick = { bot:'remember', args:{ fact: q.replace(/^remember (that )?/, '') }, why:'a fact to keep' };
+  else if (hit('play', 'song', 'music', 'listen', 'by '))
     pick = { bot:'music', args:{ search: after('play','song by','music','listen to') }, why:'sounds like music' };
   else if (hit('score','won','win','match','game','playing'))
     pick = { bot:'scores', args:{ league: hit('nba','basketball') ? 'nba' : hit('nfl') ? 'nfl' : 'epl' }, why:'asking about sport' };
@@ -579,7 +593,10 @@ function offlineChoose(prompt) {
   }
   else if (hit('news','headline','happening'))
     pick = { bot:'news', args:{ topic: after('news about','news on','about') }, why:'wants news' };
-  else if (hit('remember','my name is','i live','i like'))
+  else if (hit('what do you know', 'what do you remember', 'what did i tell', 'about me')
+           || (asking && hit('i live', 'my name', 'i like', 'remember')))
+    pick = { bot:'recall', args:{}, why:'asking what it knows' };
+  else if (!asking && hit('remember', 'my name is', 'i live', 'i like'))
     pick = { bot:'remember', args:{ fact: q.replace(/^remember (that )?/, '') }, why:'a fact to keep' };
   else if (hit('list','todo','to do','task'))
     pick = { bot:'list', args:{ action: hit('add') ? 'add' : hit('done','finished','tick') ? 'done' : 'show',
@@ -650,13 +667,23 @@ history.replaceState({ view: 'home' }, '');
 //  the point is to make the cost of a question visible, not to police it.
 // ---------------------------------------------------------------------------
 
-const DEFAULT_CAP = 10;
+// 50, not 10. Ten was chosen back when everyone shared one key, and with a
+// key each the free allowance is far bigger than that. Ten runs out halfway
+// through a lesson, which teaches the wrong thing about why limits exist.
+const DEFAULT_CAP = 50;
 const today = () => new Date().toISOString().slice(0, 10);
 const capOf = () => Math.max(1, +(localStorage.getItem('agent_cap') || DEFAULT_CAP));
 
 function usage() {
   const u = load('usage', null);
   return (u && u.day === today()) ? u : { day: today(), used: 0 };
+}
+
+function spend() {
+  const u = usage();
+  u.used += 1;
+  save('usage', u);
+  paintUsage();
 }
 
 async function handle(question) {
@@ -684,22 +711,21 @@ async function handle(question) {
   col.appendChild(turn);
   scrollDown();
 
-  // Spend one of today's questions. With no key nothing is being spent, so
-  // demo mode is not counted.
-  if (state.key) {
-    const u = usage();
-    if (u.used >= capOf()) {
-      mark(route, null);
-      turn.appendChild(el('div', 'reply err',
-        `That is ${capOf()} questions today, which is the limit set under setup. `
-      + 'It starts again tomorrow, or you can raise it there.'));
-      go.disabled = false;
-      scrollDown();
-      return;
-    }
-    u.used += 1;
-    save('usage', u);
-    paintUsage();
+  // Only stop you starting one. The counting happens where the question is
+  // actually sent, because a question that never reached the service cost
+  // nobody anything.
+  //
+  // This used to count here, before the call, and never give it back when the
+  // call failed. So an afternoon of a key not working ate the whole day's
+  // allowance on requests that were never made.
+  if (state.ok && usage().used >= capOf()) {
+    markFailed(route);
+    turn.appendChild(el('div', 'reply err',
+      `That is ${capOf()} questions today, which is the limit set under setup. `
+    + 'It starts again tomorrow, or you can raise it there.'));
+    go.disabled = false;
+    scrollDown();
+    return;
   }
 
   try {

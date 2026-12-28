@@ -319,6 +319,26 @@ const BOTS = [
   },
 
   {
+    id: 'recall', name: 'What it knows', icon: '\u{1F9E0}', on: true,
+    use: 'When someone asks what you know or remember about them, or asks you a '
+       + 'question about something they told you earlier, such as where they live, '
+       + 'what their pet is called, or when their birthday is.',
+    needs: [],
+    // A memory you can write to and never read is not a memory, it is a bin.
+    // There was a tool here that saved facts and nothing that gave them back,
+    // so "where do I live" went to the tool that writes things down, and
+    // asking what it knew taught it something instead.
+    async run() {
+      const m = load('memory', []);
+      if (!m.length) {
+        return { text: 'You have not told me anything about yourself yet. '
+                     + 'Try saying "remember that I live in Fremont".' };
+      }
+      return { text: 'Here is what you have told me:\n' + m.map((x) => '\u2022 ' + x).join('\n') };
+    },
+  },
+
+  {
     id: 'list', name: 'My list', icon: '\u{2705}', on: true, changes: true,
     use: 'Adding something to a to do list, showing the list, or ticking something off it.',
     needs: ['action: add, show or done', 'item: what to add or tick off, if there is one'],

@@ -1,6 +1,6 @@
 # Switchboard
 
-A personal assistant with sixteen small tools behind it. You ask for one
+A personal assistant with seventeen small tools behind it. You ask for one
 thing. It works out which tool can answer, calls that one, and shows you
 what came back.
 
@@ -22,7 +22,7 @@ use: 'The weather, the temperature, whether it will rain, or whether
 ```
 
 That sentence is not a comment. It is handed to the model along with the
-other fifteen, and the model reads all sixteen and picks one. Nothing in
+other sixteen, and the model reads all seventeen and picks one. Nothing in
 the code says "if the person said weather, call the weather tool."
 
 So you change what this thing does by rewriting a sentence. Try narrowing
@@ -129,13 +129,13 @@ one open behind.
 
 ## How many questions a day
 
-Under **setup** there is a daily limit, set to 10 to begin with. It counts in
-the browser and resets each day, and demo mode is not counted because it costs
-nothing.
+Under **setup** there is a daily limit, set to 50 to begin with. It counts in
+the browser and resets each day. Only a question that actually reaches the
+service is counted, so a failed one costs nothing: counting before the call and
+not giving it back meant an afternoon of a key not working ate the whole day.
 
 It is a guard, not a lock. Anyone who opens the code can see how to get round
-it. The point is to make the cost of a question visible, not to police it, and
-10 is low on purpose for a first lesson. Raise it in the same place.
+it. The point is to make the cost of a question visible, not to police it.
 
 ## Adding a tool
 
@@ -158,7 +158,7 @@ good websites refuse, and the error that comes back says so.
 
 ```
 index.html             the page, and the part that decides
-bots.js                the sixteen tools. the only file most people touch
+bots.js                the seventeen tools. the only file most people touch
 manifest.webmanifest   what it is called once installed
 sw.js                  keeps a copy so it opens offline
 icon.svg + the pngs    the app icon
