@@ -45,9 +45,26 @@ Two companies work, and you do not have to tell it which one you are using.
 | **OpenAI** | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | no free tier, the account needs credit on it |
 
 Open the page, click **setup**, paste the key in. It works out which company
-the key belongs to from its shape: Google keys start with `AIza`, OpenAI keys
-start with `sk-`. Paste something that is neither and it says so instead of
-failing later with a confusing error.
+the key belongs to and checks it.
+
+It takes a guess from the shape of the key, because that is usually right and
+saves asking. But a guess is all it is, and if the shape means nothing to it
+the key gets tried against both services rather than turned away.
+
+That last part is there for a reason worth telling learners about. The page
+used to demand that a Google key start with `AIza`, which was true for years
+until Google changed its own key format to `AQ.` in May 2026. Overnight, every
+tool that checked the prefix began rejecting keys that were perfectly good,
+and this one was among them. The shape of a key was never a promise anybody
+made us. Whether a key is real is the service's question to answer.
+
+It is the same mistake as writing a model name into the code, which this
+project already got caught by once. Both are a guess about somebody else's
+system, frozen into a file, waiting.
+
+One practical trap: in AI Studio the list of keys shows a shortened version.
+Open the key itself and use **Copy key**, or you will paste something that is
+not the whole key and wonder why it is refused.
 
 It then checks the key for real, asks it which models it is allowed to run,
 and offers them in a dropdown with the cheapest one picked first. No model

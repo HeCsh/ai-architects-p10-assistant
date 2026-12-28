@@ -222,11 +222,13 @@ input:focus, select:focus{border-color:var(--pick)}
     </div>
     <p class="note" id="setup-note"></p>
     <p class="note" id="usage-note"></p>
-    <p class="note">Either kind of key works and the page can tell them apart on its own.
+    <p class="note">Either kind of key works and the page works out which on its own.
       <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>
       is free. <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI</a>
       has no free tier, so that one only works if the account has credit on it and
       every question spends a little.</p>
+    <p class="note">In AI Studio, the list of keys shows a shortened version. Open the
+      key and use Copy key, or you will paste something that is not the whole key.</p>
     <p class="note">The key is saved in this browser only, and goes nowhere except to the
       company it belongs to. That is fine for your own demo. It is not how you would hand
       this to other people, because anyone who opens the page on your computer can read it.</p>
@@ -320,9 +322,9 @@ or if nothing fits:
 // ---------------------------------------------------------------------------
 //  TALKING TO THE MODEL
 //
-//  Two companies, Google and OpenAI, and the page works with either. It tells
-//  them apart by the shape of the key, so nobody has to pick from a menu:
-//  a Google AI Studio key starts with AIza, an OpenAI key starts with sk-.
+//  Two companies, Google and OpenAI, and the page works with either. It takes
+//  a guess at which from the shape of the key, so nobody has to pick from a
+//  menu, but a guess is all it is. See guessOrder below for why that matters.
 //
 //  No model name is written into the code either. Model names get retired,
 //  and a name baked into a file is a thing that quietly stops working months
@@ -339,11 +341,17 @@ const PROVIDERS = {
   google: {
     label: 'Google AI Studio',
     free: true,
-    owns: (key) => key.startsWith('AIza'),
+    // Only a hint. AIza was the old shape, AQ. is the new one.
+    hint: (key) => /^AIza|^AQ\./.test(key),
     where: 'https://aistudio.google.com/apikey',
 
+    // The key travels in a header, not in the web address. Anything in an
+    // address gets written down: in the history, in the logs of every machine
+    // the request passes through, in the referrer sent to the next site. A
+    // header is not stored in any of those by default. Same key, fewer copies.
     async models(key) {
-      const d = await call(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+      const d = await call('https://generativelanguage.googleapis.com/v1beta/models',
+        { headers: { 'x-goog-api-key': key } });
       return (d.models || [])
         .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
         .map((m) => m.name.replace(/^models\//, ''));
@@ -351,8 +359,9 @@ const PROVIDERS = {
 
     async ask(key, model, prompt) {
       const d = await call(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
-        { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        { method: 'POST',
+          headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
           body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }) });
       const out = d.candidates && d.candidates[0];
       if (!out || !out.content) throw new Error('The model sent back nothing. It may have refused the question.');
@@ -363,7 +372,7 @@ const PROVIDERS = {
   openai: {
     label: 'OpenAI',
     free: false,
-    owns: (key) => key.startsWith('sk-'),
+    hint: (key) => key.startsWith('sk-'),
     where: 'https://platform.openai.com/api-keys',
 
     async models(key) {
@@ -384,10 +393,22 @@ const PROVIDERS = {
   },
 };
 
-function whose(key) {
+// Which service to try first, and in what order.
+//
+// This used to turn away any key whose first few letters it did not know.
+// Then Google changed the shape of its own keys, from AIza to AQ., and every
+// tool that checked the prefix started refusing keys that were perfectly
+// good. This page was one of them.
+//
+// Which is the same mistake as writing a model name into the code, made
+// twice in the same file. The shape of a key was never a promise anyone made
+// us. So the prefix is only a hint now, used to decide who to ask first, and
+// a key that matches nothing gets tried against everyone. Whether a key is
+// real is the service's question to answer, not ours to guess from letters.
+function guessOrder(key) {
   const k = (key || '').trim();
-  for (const id of Object.keys(PROVIDERS)) if (PROVIDERS[id].owns(k)) return id;
-  return null;
+  const known = Object.keys(PROVIDERS).filter((id) => PROVIDERS[id].hint(k));
+  return known.length ? known : Object.keys(PROVIDERS);
 }
 
 // One place where every error from either service is turned into a sentence
@@ -832,13 +853,8 @@ async function useKey(raw, noteEl) {
   const key = (raw || '').trim();
   if (!key) return;
 
-  const provider = whose(key);
-  if (!provider) {
-    noteEl.className = 'note bad';
-    noteEl.textContent = 'That does not look like either kind of key. A Google AI Studio '
-      + 'key starts with AIza and an OpenAI key starts with sk-. Check you copied the whole thing.';
-    return;
-  }
+  const order = guessOrder(key);
+  const provider = order[0];
 
   // Save it the moment it looks like a key, before checking whether it works.
   //
@@ -855,21 +871,33 @@ async function useKey(raw, noteEl) {
   paintUsage();
 
   noteEl.className = 'note';
-  noteEl.textContent = `${PROVIDERS[provider].label}. Key saved. Checking it...`;
+  noteEl.textContent = 'Key saved. Checking who it belongs to...';
 
-  try {
-    const models = await listModels(key, provider);
-    if (!models.length) throw new Error('The key works, but there are no models on it this page can talk to.');
-    if (!models.includes(state.model)) state.model = models[0];
-    localStorage.setItem('agent_model', state.model);
-    fillModels(models);
-    noteEl.className = 'note good';
-    noteEl.textContent = `That key works. ${models.length} models on it, using ${state.model}.`;
-    paintBrain();
-  } catch (e) {
-    noteEl.className = 'note bad';
-    noteEl.textContent = `Saved, but the check did not go through. ${e.message}`;
+  // Try each service in turn and let the first one that accepts it decide.
+  let last = null;
+  for (const id of order) {
+    try {
+      const models = await listModels(key, id);
+      if (!models.length) throw new Error('No models on this key that this page can talk to.');
+
+      state.provider = id;
+      if (!models.includes(state.model)) state.model = models[0];
+      localStorage.setItem('agent_provider', id);
+      localStorage.setItem('agent_model', state.model);
+      fillModels(models);
+
+      noteEl.className = 'note good';
+      noteEl.textContent = `${PROVIDERS[id].label} key, and it works. `
+        + `${models.length} models on it, using ${state.model}.`;
+      paintBrain();
+      return;
+    } catch (e) { last = e; }
   }
+
+  noteEl.className = 'note bad';
+  noteEl.textContent = `Saved, but no service would accept it. ${last ? last.message : ''} `
+    + 'If you copied it from the key list, open the key itself and use Copy key: the list '
+    + 'shows a shortened version that is not the whole thing.';
 }
 
 keyInputs.forEach((input, n) => {
