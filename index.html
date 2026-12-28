@@ -353,6 +353,11 @@ or if nothing fits:
 //  reason for keeping them behind one small door like this.
 // ---------------------------------------------------------------------------
 
+// Is this page sitting inside somebody else's page? A preview panel shows it
+// in a frame, and a framed page is usually not allowed to call out to other
+// services. Worth knowing before anyone starts blaming the key.
+const FRAMED = (() => { try { return window.self !== window.top; } catch { return true; } })();
+
 const PROVIDERS = {
 
   google: {
@@ -435,7 +440,18 @@ async function call(url, opts) {
   try {
     res = await fetch(url, opts);
   } catch {
-    throw new Error('Could not reach the AI service at all. Check the internet connection.');
+    // Nothing came back at all. Not a refusal, not a bad key: the request
+    // never left. Three things do this, and they need different answers, so
+    // guessing one of them and printing it as fact wastes somebody's evening.
+    throw new Error(
+      (FRAMED
+        ? 'This page is running inside a preview panel, and a preview is not '
+        + 'allowed to call outside services. That is almost certainly the problem. '
+        + 'Open the page in its own browser tab and try there.'
+        : 'The request never left the browser, so this is not the key. Either '
+        + 'there is no internet, or something on this network or in the browser '
+        + 'is blocking googleapis.com. School and office networks often do. Try '
+        + 'a phone on mobile data to find out which.'));
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
@@ -995,6 +1011,17 @@ modelSel.onchange = () => {
   localStorage.setItem('agent_model', state.model);
   paintBrain();
 };
+
+// Say it before anyone wastes an evening on it, not after.
+if (FRAMED) {
+  const warn = 'This is running inside a preview panel, which usually will not let a '
+    + 'page call outside services. If a key does not work here, that is probably why. '
+    + 'Open the page in its own browser tab and try again there.';
+  setupNote.className = 'note bad';
+  setupNote.textContent = warn;
+  quickNote.className = 'note bad';
+  quickNote.textContent = warn;
+}
 
 if (state.key) state.checking = true;
 paintBrain();
