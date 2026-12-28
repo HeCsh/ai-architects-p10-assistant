@@ -158,6 +158,19 @@ input:focus, select:focus{border-color:var(--pick)}
 .reply img{display:block; margin-top:14px; max-width:230px; width:100%; border-radius:4px}
 .reply audio{display:block; margin-top:14px; width:100%; max-width:300px; height:34px}
 .late{color:var(--pick); font-family:var(--sans); font-size:14.5px; margin-top:10px}
+/* The tool's own words, kept but folded away. Being able to see what the
+   model was working from is most of how you tell a good answer from a
+   confident one. */
+.raw{margin-top:14px; font-family:var(--sans); font-size:13px}
+.raw summary{color:var(--soft); cursor:pointer; list-style:none}
+.raw summary::-webkit-details-marker{display:none}
+.raw summary:before{content:"\25B8 "; font-size:11px}
+.raw[open] summary:before{content:"\25BE "}
+.raw summary:hover{color:var(--ink)}
+.rawtext{
+  white-space:pre-wrap; color:var(--soft); margin-top:8px;
+  padding-left:12px; border-left:2px solid var(--line);
+}
 
 /* ---------- composer ---------- */
 #composer{
@@ -290,7 +303,7 @@ input:focus, select:focus{border-color:var(--pick)}
 // saved copy of a page for hours, so "I fixed that" and "you are looking at
 // the fix" are two different claims, and an afternoon goes on the gap between
 // them. Bump it with every change worth telling someone about.
-const BUILD = '11, 28 December';
+const BUILD = '13, 28 December';
 
 const live = BOTS.filter(b => b.on);
 
@@ -331,14 +344,26 @@ ${menu}${known}
 
 The person said: "${question}"
 
-Work through these in order:
-1. If the answer is already in what you know about this person above, do NOT
-   use a tool. Just answer them.
-2. Otherwise, if one of the tools would get the answer, pick exactly that one.
-3. Only if neither is true, say what you cannot do.
+Work through these in order.
 
-Never use a tool that writes something down to answer a question. If they are
-asking rather than telling, you are not being given a fact to keep.
+1. Use a tool whenever the answer CHANGES, or is personal to this person.
+   The weather today, a score, the news, the time, a price, and anything they
+   have stored all belong to a tool, even when you think you know the answer
+   already. What you know, you learned a long time ago.
+
+2. If the answer does NOT change and you are sure of it, answer them yourself
+   and use no tool: a sum, an explanation, a why or how question, or something
+   this person told you earlier.
+
+3. Only when neither of those is true, say what you cannot do.
+
+Filling in a tool: take what it needs from what they said. If something is
+missing and they told you earlier, use that. Never leave a needed value empty,
+never make one up, and never name a tool that is not on the list above.
+
+If two tools could work, pick the one that answers the main thing they asked.
+Never use a tool that writes something down in order to answer a question: if
+they are asking rather than telling, nothing is being handed to you to keep.
 
 Reply with JSON only, nothing else:
 {"bot":"the id","args":{...},"why":"six words on why"}
@@ -779,7 +804,31 @@ async function handle(question) {
       return;
     }
 
-    const reply = el('div', 'reply', result.text);
+    // ------------------------------------------------------------------
+    //  THE STEP THAT MAKES IT AN AGENT
+    //  Think, act, OBSERVE, answer. This used to stop at act: the tool's
+    //  raw output went straight on the screen and the model never read it.
+    //  That is a router, not an agent. Asking for five headlines and being
+    //  handed five headlines is something a button could have done.
+    //
+    //  So for the tools that come back with raw material rather than an
+    //  answer, it goes back to the model with the original question. The
+    //  cost is one more call. What it buys is the difference between a
+    //  list and an answer.
+    // ------------------------------------------------------------------
+    let words = result.text;
+    let raw = null;
+    if (bot.digest && state.ok && result.text) {
+      try {
+        words = await digest(question, bot, result.text);
+        raw = result.text;
+      } catch {
+        words = result.text;  // the second call failed, so show what came back
+      }
+    }
+
+    const reply = el('div', 'reply', words);
+    if (raw) reply.appendChild(rawBlock(raw));
     if (result.art) {
       const i = document.createElement('img');
       i.src = result.art; i.alt = ''; i.loading = 'lazy';
@@ -832,6 +881,39 @@ function mark(route, bot, why) {
 // which is an answer. A service refusing to talk to us is not that. Showing
 // the same words for both tells somebody their question was no good when the
 // truth is that nobody ever got to read it.
+// Hand the tool's output back to the model with the question that started it
+// all, and ask for an answer rather than a pile of material.
+//
+// "Use only what is above" is the important line. Without it a model fills
+// gaps from memory, and a tool was used precisely because memory is out of
+// date. An answer half from the tool and half from last year is worse than
+// either, because there is no way to tell which half you are reading.
+async function digest(question, bot, raw) {
+  return askModel(
+`Someone asked: "${question}"
+
+You used the ${bot.name} tool, and this is what came back:
+
+${raw}
+
+Answer them in one or two sentences, in plain words, as though you had just
+looked it up yourself. Use ONLY what is above. Do not add anything else you
+know, and do not pad it out. If what came back does not actually answer what
+they asked, say that instead.`);
+}
+
+function rawBlock(text) {
+  const d = document.createElement('details');
+  d.className = 'raw';
+  const s = document.createElement('summary');
+  s.textContent = 'what the tool actually sent back';
+  const body = document.createElement('div');
+  body.className = 'rawtext';
+  body.textContent = text;
+  d.append(s, body);
+  return d;
+}
+
 // It knew the answer and used no tool. Worth its own words on screen: this is
 // the assistant doing well, not failing to find something.
 function markDirect(route) {

@@ -24,7 +24,8 @@ const BOTS = [
 
   {
     id: 'music', name: 'Music', icon: '\u{1F3B5}', on: true,
-    use: 'Finding a song, an artist or an album, or when someone wants to hear something. Plays a short clip.',
+    use: 'Playing a song, or finding one by its name or its artist. Plays a short clip. '
+       + 'Use it whenever someone says play, or asks to hear something.',
     needs: ['search: the song or artist to look for'],
     // Apple does not ask for a key here, but it does count how often one
     // internet connection asks, and when it has had enough it answers 403
@@ -44,8 +45,11 @@ const BOTS = [
   },
 
   {
-    id: 'scores', name: 'Scores', icon: '\u{26BD}', on: true,
-    use: 'Football, soccer, basketball or American football results. Who won, what the score was, who is playing.',
+    id: 'scores', name: 'Scores', icon: '\u{26BD}', on: true, digest: true,
+    use: 'Results and fixtures for English football, basketball, American football and '
+       + 'baseball. Who won, what the score was, who plays next. It knows no other '
+       + 'sport. For cricket, tennis, Formula 1 or hockey, say you cannot rather than '
+       + 'guessing one of these leagues.',
     needs: ['league: one of epl, nba, nfl, mlb. Use epl for English football or soccer.'],
     async run({ league }) {
       const paths = {
@@ -65,7 +69,7 @@ const BOTS = [
   },
 
   {
-    id: 'pokemon', name: 'Pokemon', icon: '\u{1F9E9}', on: true,
+    id: 'pokemon', name: 'Pokemon', icon: '\u{1F9E9}', on: true, digest: true,
     use: 'Anything about a Pokemon: its stats, its type, how strong it is, what it is good against.',
     needs: ['name: the Pokemon'],
     async run({ name }) {
@@ -82,7 +86,8 @@ const BOTS = [
 
   {
     id: 'trivia', name: 'Quiz', icon: '\u{1F9E0}', on: true,
-    use: 'When someone wants to be quizzed, tested, or asks for a quiz question.',
+    use: 'When someone wants to be quizzed or tested. The question that comes back is '
+       + 'random, so this cannot quiz anyone on a subject they choose.',
     needs: [],
     async run() {
       const r = await getJson('https://opentdb.com/api.php?amount=1&type=multiple');
@@ -98,7 +103,7 @@ const BOTS = [
 
   {
     id: 'joke', name: 'Jokes', icon: '\u{1F602}', on: true,
-    use: 'When someone wants a joke or wants cheering up.',
+    use: 'When someone wants a joke, or wants cheering up.',
     needs: [],
     async run() {
       const res = await fetch('https://icanhazdadjoke.com/', { headers: { Accept: 'text/plain' } });
@@ -108,7 +113,7 @@ const BOTS = [
 
   {
     id: 'dog', name: 'Dogs', icon: '\u{1F415}', on: true,
-    use: 'When someone wants to see a dog or a cute animal picture.',
+    use: 'When someone wants a picture of a dog. Only dogs. For any other animal, say so.',
     needs: [],
     async run() {
       const r = await getJson('https://dog.ceo/api/breeds/image/random');
@@ -117,8 +122,9 @@ const BOTS = [
   },
 
   {
-    id: 'food', name: 'Food', icon: '\u{1F35C}', on: true,
-    use: 'What to cook, how to make something, or recipes using an ingredient.',
+    id: 'food', name: 'Food', icon: '\u{1F35C}', on: true, digest: true,
+    use: 'What to cook, how a dish is made, or what someone could make from an '
+       + 'ingredient they have in.',
     needs: ['dish: the food or ingredient'],
     async run({ dish }) {
       const r = await getJson(`https://www.themealdb.com/api/json/v1/1/search.php?s=${encodeURIComponent(dish)}`);
@@ -137,7 +143,8 @@ const BOTS = [
 
   {
     id: 'time', name: 'Time', icon: '\u{23F0}', on: true,
-    use: 'What time it is, here or anywhere else in the world. Also what day or date it is.',
+    use: 'What the time, the day or the date is, here or anywhere in the world. Not '
+       + 'for working out how long until something.',
     needs: ['place: the town or city. Leave this out for the time where the person is.'],
     // Worth pointing out in the lesson: this one barely uses the internet.
     // Every browser already carries the time zones of the world, so the only
@@ -156,8 +163,9 @@ const BOTS = [
   },
 
   {
-    id: 'weather', name: 'Weather', icon: '\u{1F326}', on: true,
-    use: 'The weather, the temperature, whether it will rain, or whether someone needs a coat.',
+    id: 'weather', name: 'Weather', icon: '\u{1F326}', on: true, digest: true,
+    use: 'What the weather is doing, the temperature, whether it will rain, whether to '
+       + 'take a coat. Today only, not a week ahead.',
     needs: ['place: the town or city. If the person did not say one, use what you remember about them.'],
     async run({ place }) {
       const g = await getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(place)}&count=1`);
@@ -173,8 +181,10 @@ const BOTS = [
   },
 
   {
-    id: 'news', name: 'News', icon: '\u{1F4F0}', on: true,
-    use: 'News, headlines, or what is happening with something in the world right now.',
+    id: 'news', name: 'News', icon: '\u{1F4F0}', on: true, digest: true,
+    use: 'What is happening in the world now, headlines, or the latest on a subject. '
+       + 'Always use this rather than answering from memory, because the news changed '
+       + 'after you learned anything.',
     needs: ['topic: what the news should be about'],
     // Note for whoever builds this with learners: most news sites refuse to be
     // read by a web page from another site. That rule is called CORS, and it is
@@ -220,8 +230,10 @@ const BOTS = [
   },
 
   {
-    id: 'lookup', name: 'Look it up', icon: '\u{1F50D}', on: true,
-    use: 'Explaining what something is: a fact, a place, a person, an idea. The everyday what is question.',
+    id: 'lookup', name: 'Look it up', icon: '\u{1F50D}', on: true, digest: true,
+    use: 'Explaining what or who something is: a place, a person, an animal, an event, '
+       + 'an idea. Use it when a short encyclopedia entry is what is wanted. For a why '
+       + 'or how question that you can explain yourself, answer instead of using this.',
     needs: ['thing: what to look up'],
     // This bot used to tidy the title by hand and ask for the page directly,
     // and it failed constantly. Ask Wikipedia for "world war 2" and it wants to
@@ -263,7 +275,8 @@ const BOTS = [
 
   {
     id: 'money', name: 'Money', icon: '\u{1F4B1}', on: true,
-    use: 'Changing an amount of money from one country to another.',
+    use: 'Turning an amount of money from one country into another. Only swapping '
+       + 'currencies, not prices, shopping or sums.',
     needs: ['amount: the number', 'from: the currency code it is now, like USD',
             'to: the currency code to change it to, like INR'],
     async run({ amount, from, to }) {
@@ -275,7 +288,7 @@ const BOTS = [
 
   {
     id: 'translate', name: 'Translate', icon: '\u{1F310}', on: true,
-    use: 'Saying something in another language.',
+    use: 'Putting words or a sentence into another language.',
     // The phrase line is written this hard on purpose. Asked to say good
     // morning in Spanish, the model used to hand over the whole question as
     // the phrase, so the thing came back as a Spanish translation of "how do
@@ -293,8 +306,9 @@ const BOTS = [
 
   {
     id: 'holiday', name: 'Next day off', icon: '\u{1F389}', on: true,
-    use: 'When the next holiday or day off school is.',
-    needs: ['country: the two letter country code, like US, IN or GB'],
+    use: 'When the next public holiday or day off is.',
+    needs: ['country: the two letter country code, like US, IN or GB. If they did not '
+          + 'say, use where you remember them living, and US if you know nothing.'],
     async run({ country }) {
       const r = await getJson(`https://date.nager.at/api/v3/NextPublicHolidays/${country}`);
       return { text: r.slice(0, 3).map((h) => `${h.localName} on ${h.date}`).join('\n') };
@@ -314,7 +328,8 @@ const BOTS = [
     // thing. It wrote the answer down instead of saying it.
     use: 'When someone TELLS you a fact about themselves to keep: where they live, '
        + 'what they like, their birthday, their pet. Only for statements. Never for '
-       + 'a question, even a question about a fact they told you before.',
+       + 'a question, even a question about a fact they told you before. Not for '
+       + 'things that need doing either: a job belongs on the list instead.',
     needs: ['fact: the thing to remember, written as a short sentence'],
     async run({ fact }) {
       const m = load('memory', []);
@@ -325,7 +340,7 @@ const BOTS = [
   },
 
   {
-    id: 'recall', name: 'What it knows', icon: '\u{1F9E0}', on: true,
+    id: 'recall', name: 'What it knows', icon: '\u{1F4D2}', on: true,
     use: 'When someone ASKS to be shown everything you have remembered about them. '
        + 'Only for the whole list. If they ask about one particular fact and you '
        + 'already know the answer, tell them yourself instead of using this.',
@@ -346,7 +361,9 @@ const BOTS = [
 
   {
     id: 'list', name: 'My list', icon: '\u{2705}', on: true, changes: true,
-    use: 'Adding something to a to do list, showing the list, or ticking something off it.',
+    use: 'Jobs that need doing: putting one on the list, showing the list, or ticking '
+       + 'one off. Use this and not the remembering tool whenever it is something to '
+       + 'do rather than something to know. "Remember to buy milk" is a job.',
     needs: ['action: add, show or done', 'item: what to add or tick off, if there is one'],
     async run({ action, item }) {
       let list = load('list', []);

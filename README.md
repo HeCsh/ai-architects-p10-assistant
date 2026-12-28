@@ -31,6 +31,38 @@ one of the `use` lines and watch a question stop reaching that tool.
 The green line that draws itself under your question is that decision. It is
 the only thing on the page that moves, on purpose.
 
+## Think, act, observe, answer
+
+The loop has four steps and it is easy to build only the first two.
+
+1. **Think.** The model reads your question and all seventeen descriptions.
+2. **Act.** It picks one tool and that tool runs.
+3. **Observe.** The tool's output goes back to the model with your original
+   question.
+4. **Answer.** It writes a reply in plain words.
+
+This started life missing step 3, and the difference is stark. Ask for
+football news and you got a list of five headlines, which is what a button
+could have given you. Now you get told what happened. The headlines are still
+there, folded under **what the tool actually sent back**, which is worth
+opening: being able to see what the model was working from is most of how you
+tell a good answer from a merely confident one.
+
+Only tools that return raw material get this. A joke does not need explaining
+and a photo of a dog is already the answer. Look for `digest: true` in
+`bots.js`.
+
+It costs a second call to the model, so a question that uses one of those
+tools spends two of your daily allowance rather than one. That is the price of
+the fourth step, and it is the step that makes this an agent instead of a
+command router.
+
+One line in that second prompt is doing most of the work: **use only what is
+above**. Without it the model fills gaps from memory, and a tool was used in
+the first place precisely because memory is out of date. An answer half from
+the tool and half from last year is worse than either, because nothing on
+screen tells you which half you are reading.
+
 ## Giving it a brain
 
 Without a key the page matches keywords instead of thinking, and says so on
