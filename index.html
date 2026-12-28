@@ -33,6 +33,10 @@
   --serif:"Newsreader", Georgia, "Times New Roman", serif;
 }
 *{box-sizing:border-box}
+/* Any rule of ours that sets display beats the browser's own rule for the
+   hidden attribute, so .row{display:flex} quietly kept three things on screen
+   that the code had asked to be put away. This puts hidden back in charge. */
+[hidden]{display:none !important}
 html,body{height:100%; margin:0}
 body{
   display:flex; flex-direction:column; height:100dvh; overflow:hidden;
@@ -287,6 +291,19 @@ const state = {
   key:      localStorage.getItem('agent_key')      || '',
   model:    localStorage.getItem('agent_model')    || '',
   provider: localStorage.getItem('agent_provider') || 'google',
+
+  // Having a key and being able to use one are two different things, and the
+  // page used to treat them as one. It saved a key, said "thinking with
+  // Google AI Studio", and went on saying it while every question came back
+  // refused. The company name was only a guess from the shape of the key at
+  // that point, so it could have been the wrong company too.
+  //
+  // These two are never read from storage on purpose. Whether a key worked
+  // ten minutes ago says nothing about whether it works now: it can be
+  // deleted, run out, or the phone can be somewhere with no signal. It is
+  // checked again every time the page opens.
+  ok: false,
+  checking: false,
 };
 
 async function chooseTool(question) {
@@ -445,7 +462,10 @@ async function call(url, opts) {
 }
 
 async function askModel(prompt) {
-  if (!state.key) return offlineChoose(prompt);
+  // A key that has not been shown to work is not a brain. Falling back to
+  // keyword matching keeps the thing usable and, more to the point, keeps
+  // the screen honest: it says it is matching keywords, and it is.
+  if (!state.key || !state.ok) return offlineChoose(prompt);
   return PROVIDERS[state.provider].ask(state.key, state.model, prompt);
 }
 
@@ -502,7 +522,15 @@ function rank(name) {
 //  meant to feel brittle, because word matching is what an agent is not.
 // ---------------------------------------------------------------------------
 function offlineChoose(prompt) {
-  const q = (prompt.match(/The person said: "([^"]*)"/) || [, ''])[1].toLowerCase();
+  const said = prompt.match(/The person said: "([^"]*)"/);
+
+  // This stand-in only knows how to pick a tool. Some tools hand a second job
+  // back to the model, turning a phrase into Spanish for instance, and with
+  // no working key there is nobody to hand it to. Say so rather than return
+  // something shaped like an answer.
+  if (!said) return 'I need a working key for that part. There is no model to ask.';
+
+  const q = said[1].toLowerCase();
   const hit = (...words) => words.some(w => q.includes(w));
   const after = (...words) => {
     let s = q;
@@ -859,23 +887,36 @@ const modelSel  = document.getElementById('model');
 const setupNote = document.getElementById('setup-note');
 const quickNote = document.getElementById('quicknote');
 
+function brainTitle() {
+  if (!state.key)      return 'It is not thinking yet';
+  if (state.checking)  return 'Checking the key';
+  if (state.ok)        return `It is thinking with ${PROVIDERS[state.provider].label}`;
+  return 'It has a key, but cannot use it yet';
+}
+
 function brainText() {
-  return state.key
-    ? `Every question goes to ${state.model} at ${PROVIDERS[state.provider].label}, which reads `
-    + 'the tool list and decides which one to use. Change the model below.'
-    : 'With no key there is no model, so right now it is matching keywords. That is '
-    + 'enough to show the shape of the thing, but keyword matching is the opposite '
-    + 'of what this project is about. Paste a key to watch it decide.';
+  if (!state.key) {
+    return 'With no key there is no model, so right now it is matching keywords. That is '
+         + 'enough to show the shape of the thing, but keyword matching is the opposite '
+         + 'of what this project is about. Paste a key to watch it decide.';
+  }
+  if (state.checking) return 'Asking the service whether this key works and what it can run.';
+  if (state.ok) {
+    return `Every question goes to ${state.model} at ${PROVIDERS[state.provider].label}, which `
+         + 'reads the tool list and decides which one to use. Change the model below.';
+  }
+  return 'The key is saved, but the last attempt to use it did not get through, so questions '
+       + 'are being matched by keyword again. That is not always the key being wrong. Open '
+       + 'setup to see what the service said.';
 }
 
 function paintBrain() {
-  const on = !!state.key;
-  document.getElementById('brain-title').textContent =
-    on ? `It is thinking with ${PROVIDERS[state.provider].label}` : 'It is not thinking yet';
+  document.getElementById('brain-title').textContent = brainTitle();
   document.getElementById('brain-body').textContent = brainText();
   document.getElementById('setup-what').textContent = brainText();
-  document.getElementById('quickkey').hidden = on;
-  modelRow.hidden = !on;
+  // Keep the paste box in reach until a key has actually worked.
+  document.getElementById('quickkey').hidden = state.ok;
+  modelRow.hidden = !state.ok;
 }
 
 function fillModels(models) {
@@ -899,6 +940,8 @@ async function useKey(raw, noteEl) {
   // and then be gone the next time the app was opened.
   state.key = key;
   state.provider = provider;
+  state.ok = false;
+  state.checking = true;
   localStorage.setItem('agent_key', key);
   localStorage.setItem('agent_provider', provider);
   paintBrain();
@@ -915,6 +958,8 @@ async function useKey(raw, noteEl) {
       if (!models.length) throw new Error('No models on this key that this page can talk to.');
 
       state.provider = id;
+      state.ok = true;
+      state.checking = false;
       if (!models.includes(state.model)) state.model = models[0];
       localStorage.setItem('agent_provider', id);
       localStorage.setItem('agent_model', state.model);
@@ -928,6 +973,9 @@ async function useKey(raw, noteEl) {
     } catch (e) { last = e; }
   }
 
+  state.checking = false;
+  state.ok = false;
+  paintBrain();
   noteEl.className = 'note bad';
   noteEl.textContent = `Saved, but no service would accept it. ${last ? last.message : ''} `
     + 'If you copied it from the key list, open the key itself and use Copy key: the list '
@@ -948,21 +996,29 @@ modelSel.onchange = () => {
   paintBrain();
 };
 
+if (state.key) state.checking = true;
 paintBrain();
 paintUsage();
+
 if (state.key) {
   listModels(state.key, state.provider).then((models) => {
+    state.ok = true;
+    state.checking = false;
     if (!state.model || !models.includes(state.model)) {
       state.model = models[0];
       localStorage.setItem('agent_model', state.model);
-      paintBrain();
     }
     fillModels(models);
-  }).catch(() => {
+    paintBrain();
+  }).catch((e) => {
     // The key is kept. A failed check here usually means the network, not
     // a bad key, and throwing the key away over it is how people lose it.
-    setupNote.className = 'note';
-    setupNote.textContent = 'Could not reach the service to check the saved key. It is still here.';
+    state.ok = false;
+    state.checking = false;
+    paintBrain();
+    setupNote.className = 'note bad';
+    setupNote.textContent = `The saved key did not go through just now. ${e.message} `
+      + 'It has been kept. Paste it again, or try another, to have another go.';
   });
 }
 
