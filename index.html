@@ -427,8 +427,16 @@ async function call(url, opts) {
       throw new Error(`That key was refused. ${why || 'Check you copied the whole thing.'}`);
     if (res.status === 404)
       throw new Error(`There is no model by that name on this key. Pick a different one under setup.`);
+    // Say what the service said. The old message here guessed at the cause,
+    // mentioned a balance, and threw away the one sentence that explains
+    // which limit was hit. On a free Google key nothing is ever charged: the
+    // request is refused instead. Frightening somebody about a bill they
+    // cannot receive is a worse bug than the limit itself.
     if (res.status === 429)
-      throw new Error('Too many questions too fast, or the account is out of credit. Wait a minute, then check the balance.');
+      throw new Error(`${why || 'That is too many questions too fast.'} `
+        + 'Nothing has been charged. A free key is never billed, it is refused instead. '
+        + 'Some models have no free allowance at all, so if this happens on the very '
+        + 'first question, pick a different model under setup.');
     if (res.status === 400)
       throw new Error(`The service would not accept that. ${why || 'Check the key under setup.'}`);
     throw new Error(`The service answered with an error (${res.status}). ${why || ''}`.trim());
@@ -449,7 +457,20 @@ async function listModels(key, provider) {
 
 // Both lists come back full of things that cannot hold a conversation:
 // models that turn text into numbers, or into speech, or into pictures.
-const NOT_FOR_CHAT = /embed|aqa|tts|audio|image|dall|moderation|whisper|transcribe|realtime|live|vision|gemma|learnlm|sora|codex|guardrail|computer-use/i;
+// Models that cannot hold a conversation: ones that turn text into numbers,
+// or into speech, or into pictures.
+//
+// Watch this list. It has to be updated whenever a company names a model
+// something that does not say what it does. Nano Banana makes pictures, and
+// nothing in the name says so, so it sailed past a filter looking for the
+// word image and got picked as the best model on the key. It is paid only,
+// so the very first question came back refused.
+const NOT_FOR_CHAT = new RegExp([
+  'embed', 'aqa', 'tts', 'audio', 'image', 'dall', 'moderation', 'whisper',
+  'transcribe', 'realtime', 'live', 'vision', 'gemma', 'learnlm', 'sora',
+  'codex', 'guardrail', 'computer-use',
+  'banana', 'imagen', 'veo', 'lyria', 'music', 'speech',
+].join('|'), 'i');
 
 function usable(name, provider) {
   if (NOT_FOR_CHAT.test(name)) return false;
@@ -464,7 +485,7 @@ function usable(name, provider) {
 // mini, so looking for it loosely marks every Google model as a small one.
 function rank(name) {
   let s = 0;
-  if (/nano/.test(name))                            s += 320;
+  if (/-nano(?![a-z])/.test(name))                  s += 320;
   else if (/flash-lite|-mini(?![a-z])/.test(name))  s += 300;
   else if (/flash/.test(name))                      s += 200;
   else if (/pro/.test(name))                        s += 100;
@@ -685,7 +706,10 @@ async function handle(question) {
     }
 
   } catch (err) {
-    if (route.classList.contains('wait')) mark(route, null);
+    // Only if it never got as far as choosing. If a tool was picked and then
+    // the tool itself failed, leave its name up: knowing which one broke is
+    // most of the way to fixing it.
+    if (route.classList.contains('wait')) markFailed(route);
     turn.appendChild(el('div', 'reply err', err.message));
   } finally {
     go.disabled = false;
@@ -710,6 +734,16 @@ function mark(route, bot, why) {
   route.innerHTML = trace() + '<div class="stamp"><span class="who"></span><span class="why"></span></div>';
   route.querySelector('.who').textContent = bot ? `${bot.icon} ${bot.name}` : 'nothing fitted';
   route.querySelector('.why').textContent = bot && why ? why : '';
+}
+
+// "Nothing fitted" means it looked at every tool and none of them was right,
+// which is an answer. A service refusing to talk to us is not that. Showing
+// the same words for both tells somebody their question was no good when the
+// truth is that nobody ever got to read it.
+function markFailed(route) {
+  route.className = 'route bad';
+  route.innerHTML = trace() + '<div class="stamp"><span class="who"></span></div>';
+  route.querySelector('.who').textContent = 'could not get an answer';
 }
 
 function el(tag, cls, text) {
