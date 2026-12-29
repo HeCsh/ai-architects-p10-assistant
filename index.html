@@ -202,10 +202,18 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
    one line, down here. There was a heading and two paragraphs of it before,
    which is a lot of furniture for something nobody needs to read twice. */
 .aside{
+  display:flex; align-items:flex-start; gap:10px;
   font-size:12.5px; line-height:1.65; color:var(--soft); margin:26px 0 0;
-  max-width:54ch; cursor:pointer; transition:color .15s;
+  max-width:54ch; transition:color .15s;
 }
-.aside:hover{color:var(--ink)}
+#aside-text{flex:1; cursor:pointer}
+#aside-text:hover{color:var(--ink)}
+#aside-x{
+  flex:none; width:20px; height:20px; margin-top:-1px; border:0; border-radius:50%;
+  background:transparent; color:var(--soft); font-size:15px; line-height:1;
+  display:grid; place-items:center;
+}
+#aside-x:hover{background:rgba(30,34,42,.07); color:var(--ink)}
 #quickkey{margin-top:4px}
 
 /* ---------- one exchange ---------- */
@@ -365,7 +373,10 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
         <p class="note" id="quicknote"></p>
       </div>
 
-      <p class="aside" id="aside"></p>
+      <p class="aside" id="aside" hidden>
+        <span id="aside-text"></span>
+        <button type="button" id="aside-x" title="Hide this" aria-label="Hide this note">&#215;</button>
+      </p>
     </div>
 
   </div>
@@ -397,7 +408,7 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
 // saved copy of a page for hours, so "I fixed that" and "you are looking at
 // the fix" are two different claims, and an afternoon goes on the gap between
 // them. Bump it with every change worth telling someone about.
-const BUILD = '21, 28 December';
+const BUILD = '22, 28 December';
 
 const live = BOTS.filter(b => b.on);
 
@@ -1507,6 +1518,10 @@ function paintBrain() {
 
 // One line, at the bottom, grey. Tap it and settings opens, which is where
 // anybody who cares about any of this was heading anyway.
+// Press the cross and it goes. What is remembered is the wording, not a
+// plain "hidden", so a note that says something different later still gets
+// shown: being told the key has stopped working matters, and that should not
+// be silenced by having tidied away a note about installing the app.
 function paintAside() {
   const said = [];
   if (!state.key)          said.push('Not thinking yet. It is matching keywords until you give it a key.');
@@ -1514,11 +1529,21 @@ function paintAside() {
   else if (state.ok)       said.push(`Thinking with ${PROVIDERS[state.provider].label}, using ${state.model}.`);
   else                     said.push('It has a key but cannot use it yet.');
   if (installWords) said.push(installWords);
-  aside.textContent = said.join(' ');
+
+  const words = said.join(' ');
+  asideText.textContent = words;
+  aside.hidden = localStorage.getItem('agent_aside_off') === words;
 }
 
-const aside = document.getElementById('aside');
-aside.onclick = () => document.getElementById('tab-setup').click();
+const aside     = document.getElementById('aside');
+const asideText = document.getElementById('aside-text');
+
+asideText.onclick = () => document.getElementById('tab-setup').click();
+document.getElementById('aside-x').onclick = (e) => {
+  e.stopPropagation();
+  localStorage.setItem('agent_aside_off', asideText.textContent);
+  aside.hidden = true;
+};
 
 function fillModels(models) {
   modelSel.innerHTML = models.map(m =>
@@ -1661,8 +1686,9 @@ async function checkIAmCurrent() {
     if (!out || out[1] === BUILD) { sessionStorage.removeItem('caught-up'); return; }
     if (sessionStorage.getItem('caught-up')) {
       // Already tried once this visit. Say so rather than reloading forever.
-      aside.textContent = `This is build ${BUILD}, but build ${out[1]} is published. `
+      asideText.textContent = `This is build ${BUILD}, but build ${out[1]} is published. `
         + 'Close the app completely and open it again.';
+      aside.hidden = false;
       return;
     }
     sessionStorage.setItem('caught-up', '1');
