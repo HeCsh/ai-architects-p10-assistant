@@ -15,7 +15,7 @@
 //  the internet first about the page is what stops that happening.
 // ===========================================================================
 
-const VERSION = 'switchboard-v3';
+const VERSION = 'switchboard-v4';
 
 // Enough to open and show something with no internet at all.
 const SHELL = [
@@ -56,10 +56,16 @@ self.addEventListener('fetch', (e) => {
   // than no weather report.
   if (url.origin !== self.location.origin) return;
 
-  // The page: internet first.
+  // The page: internet first, and really the internet.
+  //
+  // This said fetch(req) before, which quietly reads the browser's own cache
+  // first. GitHub Pages tells browsers to keep a page for ten minutes, so
+  // network first was handing back a stale copy and believing it was fresh.
+  // Changes reached the website and stopped there. cache: reload is the part
+  // that makes it go and ask.
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'reload' })
         .then((res) => {
           caches.open(VERSION).then((c) => c.put(req, res.clone()));
           return res;
