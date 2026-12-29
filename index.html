@@ -21,94 +21,142 @@
 
 <style>
 :root{
-  --stock:#E8E6F2;   /* pale lilac paper, the page itself            */
-  --raise:#FBFAFF;   /* anything lifted off the paper                */
-  --ink:#241B38;     /* text                                         */
-  --soft:#6B6382;    /* quieter text                                 */
-  --line:#D2CFE2;    /* hairlines                                    */
-  --pick:#0C6A51;    /* a tool was chosen. the colour of a decision  */
-  --none:#A83329;    /* nothing fitted                               */
-  --warm:#C8780F;    /* used once, for the thinking dot              */
+  --ink:#1E222A;      /* text                                   */
+  --soft:#6C7380;     /* quieter text                           */
+  --line:#D9DDE3;     /* hairlines, used sparingly now          */
+  --raise:#FFFFFF;    /* anything lifted off the page           */
+  --pick:#0E6B57;     /* a tool was chosen                      */
+  --none:#A6342A;     /* nothing fitted                         */
+  --warm:#C8780F;     /* the thinking dot                       */
+  /* the bubble. the only loud thing on the page, on purpose */
+  --b1:#FF8A6B; --b2:#9B6CF0; --b3:#35C7C0;
   --sans:"Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
   --serif:"Newsreader", Georgia, "Times New Roman", serif;
 }
 *{box-sizing:border-box}
-/* Any rule of ours that sets display beats the browser's own rule for the
-   hidden attribute, so .row{display:flex} quietly kept three things on screen
-   that the code had asked to be put away. This puts hidden back in charge. */
 [hidden]{display:none !important}
 html,body{height:100%; margin:0}
 body{
   display:flex; flex-direction:column; height:100dvh; overflow:hidden;
-  background:var(--stock); color:var(--ink);
-  font-family:var(--sans); font-size:16px; line-height:1.5;
+  color:var(--ink); font-family:var(--sans); font-size:16px; line-height:1.5;
   -webkit-font-smoothing:antialiased;
+  /* not a flat colour. the ground moves a little from top to bottom, which
+     is most of why this stopped looking like a template */
+  background:
+    radial-gradient(900px 520px at 78% -8%,  rgba(155,108,240,.13), transparent 62%),
+    radial-gradient(760px 480px at 12% 104%, rgba(53,199,192,.14),  transparent 60%),
+    linear-gradient(177deg, #EEF1F5 0%, #F2EFF3 58%, #F5F0EC 100%);
+  background-attachment:fixed;
 }
-a{color:var(--pick); text-decoration-thickness:1px; text-underline-offset:2px}
+a{color:var(--pick); text-underline-offset:2px}
 button{font-family:inherit; font-size:inherit; cursor:pointer}
 
 /* ---------- header ---------- */
 header{
-  flex:none; border-bottom:1px solid var(--line);
-  padding:14px 16px; padding-top:calc(14px + env(safe-area-inset-top));
+  flex:none; padding:12px 16px; padding-top:calc(12px + env(safe-area-inset-top));
+  display:flex; align-items:center; gap:12px;
+  max-width:660px; width:100%; margin:0 auto;
 }
-.bar{max-width:660px; margin:0 auto; display:flex; align-items:baseline; gap:12px}
 h1{
-  font-size:21px; font-weight:600; margin:0; letter-spacing:-.015em;
-  font-variation-settings:"opsz" 28;
+  font-size:19px; font-weight:600; margin:0; letter-spacing:-.02em;
+  font-variation-settings:"opsz" 26; flex:1; cursor:pointer;
 }
-.tag{color:var(--soft); font-size:13.5px; flex:1; min-width:0}
-.bar nav{display:flex; gap:14px; flex:none; margin-left:auto}
-.bar nav button{
-  background:none; border:0; padding:0; color:var(--soft); font-size:13.5px;
-  text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px;
+header nav{display:flex; gap:6px; flex:none}
+header nav button{
+  width:34px; height:34px; border-radius:11px; border:1px solid transparent;
+  background:transparent; color:var(--soft); font-size:15px; line-height:1;
+  display:grid; place-items:center; transition:background .15s, color .15s;
 }
-.bar nav button:hover{color:var(--ink); text-decoration-color:var(--soft)}
-@media (max-width:560px){ .tag{display:none} }
+header nav button:hover{background:rgba(255,255,255,.75); color:var(--ink)}
+header nav button.lit{background:var(--raise); border-color:var(--line); color:var(--ink)}
 
-/* ---------- panels that drop out of the header ---------- */
-.panel{
-  max-width:660px; margin:14px auto 0; display:none;
-  border-top:1px solid var(--line); padding-top:14px;
+/* ---------- sheets that drop from the header ---------- */
+.sheet{
+  flex:none; display:none; max-width:660px; width:100%; margin:0 auto 4px;
+  padding:16px; background:var(--raise); border-radius:18px;
+  box-shadow:0 1px 2px rgba(30,34,42,.05), 0 8px 24px rgba(30,34,42,.06);
+  max-height:46vh; overflow-y:auto;
 }
-.panel.open{display:block}
-.panel h2{font-size:14px; font-weight:600; margin:0 0 8px}
-.panel p{font-size:13.5px; color:var(--soft); margin:0 0 10px; max-width:58ch}
+.sheet.open{display:block}
+.sheet h2{font-size:14px; font-weight:600; margin:0 0 8px}
+.sheet h2.again{margin-top:18px}
+.sheet p{font-size:13.5px; color:var(--soft); margin:0 0 10px; max-width:58ch}
 .toolgrid{
-  display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:1px 18px;
-  font-size:13.5px;
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(136px,1fr));
+  gap:1px 16px; font-size:13.5px;
 }
-.toolgrid span{padding:2px 0}
-
-input[type=text], input[type=password], select{
-  font-family:inherit; font-size:14.5px; color:var(--ink);
-  background:var(--raise); border:1px solid var(--line); border-radius:11px;
-  padding:9px 12px; outline:none; width:100%;
+input[type=text], input[type=password], input[type=number], select{
+  font-family:inherit; font-size:14.5px; color:var(--ink); width:100%;
+  background:#F7F8FA; border:1px solid var(--line); border-radius:11px;
+  padding:9px 12px; outline:none;
 }
-input:focus, select:focus{border-color:var(--pick)}
-.row{display:flex; gap:8px; align-items:center; flex-wrap:nowrap; margin-bottom:8px}
+input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
+.row{display:flex; gap:8px; align-items:center; margin-bottom:8px}
 .row label{font-size:13px; color:var(--soft); flex:none; min-width:52px}
 .note{font-size:13px; margin:8px 0 0; color:var(--soft)}
 .note.good{color:var(--pick)}
 .note.bad{color:var(--none)}
 
-/* ---------- the stream ---------- */
-#stream{flex:1; overflow-y:auto; overscroll-behavior:contain}
-.col{max-width:660px; margin:0 auto; padding:26px 16px 8px}
+/* the suggestions sheet */
+.ideas{display:block}
+.ideas button{
+  display:grid; grid-template-columns:22px 1fr; align-items:baseline; gap:11px;
+  width:100%; background:none; border:0; border-bottom:1px solid var(--line);
+  padding:11px 0; text-align:left; color:var(--ink); font-size:15.5px;
+}
+.ideas button:last-child{border-bottom:0}
+.ideas button:hover{color:var(--pick)}
+.ideas .mark{font-size:14px; line-height:1.4}
+.ideas .sub{display:block; color:var(--soft); font-size:12.5px; margin-top:2px}
 
-/* the empty state carries the setup, so nothing else has to */
-.open-state .lede{
-  font-family:var(--serif); font-size:20px; line-height:1.45; margin:0 0 22px;
-  max-width:32ch; font-variation-settings:"opsz" 24;
+/* ---------- the bubble ---------- */
+#stream{flex:1; overflow-y:auto; overscroll-behavior:contain}
+.col{max-width:660px; margin:0 auto; padding:4px 16px 8px}
+
+.agent{display:flex; flex-direction:column; align-items:center; padding:14px 0 22px}
+.blob{
+  width:112px; height:112px; border:0; padding:0; position:relative;
+  background:linear-gradient(142deg, var(--b1) 2%, var(--b2) 48%, var(--b3) 98%);
+  border-radius:58% 42% 61% 39% / 47% 56% 44% 53%;
+  animation:drift 11s ease-in-out infinite;
+  transform:scale(var(--pulse,1));
+  transition:transform .18s ease-out, filter .4s;
+  box-shadow:0 12px 30px -12px rgba(155,108,240,.55);
 }
-.hint{
-  font-size:12.5px; color:var(--soft); margin:0 0 4px; letter-spacing:.02em;
+/* An organic shape that never quite repeats. Not a circle with a glow on it:
+   that is the one thing every AI assistant on earth already looks like. */
+@keyframes drift{
+  0%,100%{border-radius:58% 42% 61% 39% / 47% 56% 44% 53%}
+  25%    {border-radius:44% 56% 38% 62% / 58% 42% 58% 42%}
+  50%    {border-radius:51% 49% 57% 43% / 40% 61% 39% 60%}
+  75%    {border-radius:62% 38% 45% 55% / 53% 47% 53% 47%}
 }
+.blob:after{  /* the light on a wet surface */
+  content:""; position:absolute; left:19%; top:15%; width:30%; height:24%;
+  background:rgba(255,255,255,.5); filter:blur(7px);
+  border-radius:50%; pointer-events:none;
+}
+.blob.listening{animation-duration:3.2s; box-shadow:0 14px 36px -10px rgba(255,138,107,.7)}
+.blob.thinking{animation-duration:2.4s; filter:saturate(.55)}
+.blob.talking {animation-duration:4.5s}
+.blob.quiet   {filter:saturate(.35) opacity(.75)}
+@media (prefers-reduced-motion:reduce){
+  .blob{animation:none; transition:none}
+}
+.status{
+  font-size:13.5px; color:var(--soft); margin:16px 0 0; text-align:center;
+  min-height:1.3em;
+}
+.status.live{color:var(--b1); font-weight:500}
 
 /* ---------- the list ---------- */
-.board{margin-bottom:30px}
+.board{
+  background:var(--raise); border-radius:18px; padding:14px 16px; margin-bottom:22px;
+  box-shadow:0 1px 2px rgba(30,34,42,.05), 0 8px 24px rgba(30,34,42,.05);
+}
 .board-top{display:flex; align-items:baseline; justify-content:space-between; gap:12px}
-.board-top .hint{margin-bottom:6px}
+.hint{font-size:12.5px; color:var(--soft); margin:0 0 4px; letter-spacing:.02em}
+.board-top .hint{margin-bottom:2px}
 #board-clear{
   background:none; border:0; padding:0; color:var(--soft); font-size:12.5px;
   text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px;
@@ -121,39 +169,29 @@ input:focus, select:focus{border-color:var(--pick)}
 }
 .job:last-child{border-bottom:0}
 .job .box{
-  width:17px; height:17px; border:1.5px solid var(--soft); border-radius:5px;
+  width:17px; height:17px; border:1.5px solid var(--soft); border-radius:6px;
   margin-top:2px; display:grid; place-items:center; font-size:11px; color:transparent;
   transition:background .15s, border-color .15s;
 }
 .job:hover .box{border-color:var(--pick)}
-.job.ticked .box{background:var(--pick); border-color:var(--pick); color:var(--stock)}
+.job.ticked .box{background:var(--pick); border-color:var(--pick); color:#fff}
 .job.ticked .what{color:var(--soft); text-decoration:line-through; text-decoration-thickness:1px}
-.job .when{
-  display:block; font-size:12.5px; color:var(--soft); margin-top:2px;
-  text-decoration:none;
+.job .when{display:block; font-size:12.5px; color:var(--soft); margin-top:2px; text-decoration:none}
+
+.brainbox{
+  background:var(--raise); border-radius:18px; padding:14px 16px;
+  box-shadow:0 1px 2px rgba(30,34,42,.05), 0 8px 24px rgba(30,34,42,.05);
 }
-.job.ticked .when{text-decoration:none}
-.tries{display:block; margin-bottom:28px}
-.tries button{
-  display:grid; grid-template-columns:24px 1fr; align-items:baseline; gap:11px;
-  width:100%; background:none; border:0; border-bottom:1px solid var(--line);
-  padding:11px 0; text-align:left; color:var(--ink); font-size:15.5px;
-}
-.tries button:last-child{border-bottom:0}
-.tries button:hover{color:var(--pick)}
-.tries button:hover .mark{opacity:1}
-.tries .mark{font-size:14px; opacity:.75; line-height:1.4}
-.tries .sub{display:block; color:var(--soft); font-size:12.5px; margin-top:2px}
-.brainbox{border-top:1px solid var(--line); padding-top:16px}
 .brainbox h2{font-size:14px; font-weight:600; margin:0 0 6px}
 .brainbox p{font-size:13.5px; color:var(--soft); margin:0 0 10px; max-width:58ch}
-
-/* one exchange: what you said, the line to the tool, the answer */
-.turn{margin-bottom:34px}
-.said{
-  text-align:right; font-size:17px; font-weight:500; letter-spacing:-.01em;
-  margin-left:auto; max-width:85%;
+.lede{
+  font-family:var(--serif); font-size:19px; line-height:1.45; margin:0 0 20px;
+  max-width:33ch; font-variation-settings:"opsz" 22; color:var(--ink);
 }
+
+/* ---------- one exchange ---------- */
+.turn{margin-bottom:30px}
+.said{text-align:right; font-size:17px; font-weight:500; letter-spacing:-.01em; margin-left:auto; max-width:85%}
 .route{margin-top:2px}
 .route .line{display:block; width:100%; height:44px}
 .route .line path{
@@ -163,127 +201,130 @@ input:focus, select:focus{border-color:var(--pick)}
 }
 .route.bad .line path{stroke:var(--none)}
 .route.wait .line path{stroke:var(--line)}
-@keyframes draw{ to{ stroke-dashoffset:0 } }
+@keyframes draw{to{stroke-dashoffset:0}}
 .stamp{display:flex; align-items:baseline; gap:9px; flex-wrap:wrap; font-size:14px}
 .stamp .who{display:inline-flex; align-items:center; gap:7px; font-weight:600; color:var(--pick)}
 .route.bad .stamp .who{color:var(--none)}
 .route.wait .stamp .who{color:var(--soft); font-weight:500}
 .stamp .why{color:var(--soft); font-size:13.5px}
-.dot{
-  width:7px; height:7px; border-radius:50%; background:var(--warm); flex:none;
-  animation:breathe 1.2s ease-in-out infinite;
-}
+.dot{width:7px; height:7px; border-radius:50%; background:var(--warm); flex:none;
+     animation:breathe 1.2s ease-in-out infinite}
 @keyframes breathe{0%,100%{opacity:.3}50%{opacity:1}}
 @media (prefers-reduced-motion:reduce){
   .route .line path{animation:none; stroke-dashoffset:0}
   .dot{animation:none}
 }
-
 .reply{
   font-family:var(--serif); font-size:17.5px; line-height:1.6; margin-top:10px;
   white-space:pre-wrap; font-variation-settings:"opsz" 18;
 }
 .reply.err{font-family:var(--sans); font-size:15px; color:var(--none); line-height:1.5}
-.reply img{display:block; margin-top:14px; max-width:230px; width:100%; border-radius:4px}
+.reply img{display:block; margin-top:14px; max-width:230px; width:100%; border-radius:10px}
 .reply audio{display:block; margin-top:14px; width:100%; max-width:300px; height:34px}
 .late{color:var(--pick); font-family:var(--sans); font-size:14.5px; margin-top:10px}
-/* The tool's own words, kept but folded away. Being able to see what the
-   model was working from is most of how you tell a good answer from a
-   confident one. */
 .raw{margin-top:14px; font-family:var(--sans); font-size:13px}
 .raw summary{color:var(--soft); cursor:pointer; list-style:none}
 .raw summary::-webkit-details-marker{display:none}
 .raw summary:before{content:"\25B8 "; font-size:11px}
 .raw[open] summary:before{content:"\25BE "}
 .raw summary:hover{color:var(--ink)}
-.rawtext{
-  white-space:pre-wrap; color:var(--soft); margin-top:8px;
-  padding-left:12px; border-left:2px solid var(--line);
-}
+.rawtext{white-space:pre-wrap; color:var(--soft); margin-top:8px; padding-left:12px;
+         border-left:2px solid var(--line)}
 
 /* ---------- composer ---------- */
 #composer{
-  flex:none; border-top:1px solid var(--line); background:var(--stock);
-  padding:12px 16px; padding-bottom:calc(12px + env(safe-area-inset-bottom));
+  flex:none; padding:10px 16px; padding-bottom:calc(10px + env(safe-area-inset-bottom));
 }
 .ask{max-width:660px; margin:0 auto; display:flex; gap:8px; align-items:center}
 .field{
-  flex:1; display:flex; align-items:center; gap:6px;
-  background:var(--raise); border:1px solid var(--line); border-radius:22px;
-  padding:3px 3px 3px 16px;
+  flex:1; display:flex; align-items:center; gap:6px; background:var(--raise);
+  border:1px solid transparent; border-radius:24px; padding:3px 3px 3px 18px;
+  box-shadow:0 1px 2px rgba(30,34,42,.06), 0 6px 18px rgba(30,34,42,.07);
 }
-.field:focus-within{border-color:var(--pick)}
-.field input{flex:1; border:0; background:none; padding:9px 0; font-size:16px; border-radius:0}
-.field input:focus{border:0}
+.field:focus-within{border-color:var(--b2)}
+.field input{flex:1; border:0; background:none; padding:11px 0; font-size:16px;
+             border-radius:0; box-shadow:none}
+.field input:focus{border:0; background:none}
 .send{
-  flex:none; width:36px; height:36px; border-radius:50%; border:0;
-  background:var(--ink); color:var(--stock); font-size:17px; line-height:1;
-  display:grid; place-items:center;
+  flex:none; width:36px; height:36px; border-radius:50%; border:0; color:#fff;
+  background:linear-gradient(140deg, var(--b1), var(--b2));
+  font-size:16px; line-height:1; display:grid; place-items:center;
 }
-.send:disabled{opacity:.3}
+.send:disabled{opacity:.35}
 .mic{
-  flex:none; width:42px; height:42px; border-radius:50%;
-  border:1px solid var(--line); background:var(--raise); font-size:16px;
+  flex:none; width:44px; height:44px; border-radius:50%; border:0; background:var(--raise);
+  font-size:17px; box-shadow:0 1px 2px rgba(30,34,42,.06), 0 6px 18px rgba(30,34,42,.07);
 }
-.mic.on{background:var(--none); border-color:var(--none)}
+.mic.on{background:linear-gradient(140deg, var(--b1), var(--b2)); color:#fff}
 </style>
 </head>
 <body>
 
 <header>
-  <div class="bar">
-    <h1>Switchboard</h1>
-    <span class="tag">Ask for anything. It works out who to ask.</span>
-    <nav>
-      <button id="tab-home" type="button" hidden>home</button>
-      <button id="tab-tools" type="button">tools</button>
-      <button id="tab-setup" type="button">setup</button>
-      <button id="tab-install" type="button" hidden>install</button>
-    </nav>
-  </div>
-
-  <div class="panel" id="p-tools">
-    <h2>The tools it can reach</h2>
-    <p>It is never told which one to use. It gets this list with one line about
-       each job and works the rest out. Rewrite a line in bots.js and it starts
-       behaving differently, with no other code touched. That is the part worth
-       sitting with.</p>
-    <div class="toolgrid" id="toolgrid"></div>
-  </div>
-
-  <div class="panel" id="p-setup">
-    <h2>Which brain it is using</h2>
-    <p id="setup-what"></p>
-    <div class="row">
-      <label for="key">Key</label>
-      <input type="password" id="key" placeholder="paste a Google or OpenAI key" autocomplete="off" spellcheck="false">
-    </div>
-    <div class="row" id="model-row" hidden>
-      <label for="model">Model</label>
-      <select id="model"></select>
-    </div>
-    <div class="row" id="cap-row" hidden>
-      <label for="cap">Per day</label>
-      <input type="number" id="cap" min="1" max="500" step="1">
-    </div>
-    <p class="note" id="setup-note"></p>
-    <p class="note" id="usage-note"></p>
-    <p class="note" id="build-note"></p>
-    <p class="note">Either kind of key works and the page works out which on its own.
-      <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>
-      is free. <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI</a>
-      has no free tier, so that one only works if the account has credit on it and
-      every question spends a little.</p>
-    <p class="note">In AI Studio, the list of keys shows a shortened version. Open the
-      key and use Copy key, or you will paste something that is not the whole key.</p>
-    <p class="note">The key is saved in this browser only, and goes nowhere except to the
-      company it belongs to. That is fine for your own demo. It is not how you would hand
-      this to other people, because anyone who opens the page on your computer can read it.</p>
-  </div>
+  <h1 id="wordmark">Switchboard</h1>
+  <nav>
+    <button id="tab-home"    type="button" title="Back to your list" hidden>&#8962;</button>
+    <button id="tab-ideas"   type="button" title="Things to ask">&#10024;</button>
+    <button id="tab-setup"   type="button" title="Settings">&#9881;</button>
+    <button id="tab-install" type="button" title="Add to home screen" hidden>&#8623;</button>
+  </nav>
 </header>
+
+<div class="sheet" id="p-ideas">
+  <h2>Things to ask it</h2>
+  <div class="ideas" id="tries"></div>
+</div>
+
+<div class="sheet" id="p-setup">
+  <h2>Which brain it is using</h2>
+  <p id="setup-what"></p>
+  <div class="row">
+    <label for="key">Key</label>
+    <input type="password" id="key" placeholder="paste a Google or OpenAI key" autocomplete="off" spellcheck="false">
+  </div>
+  <div class="row" id="model-row" hidden>
+    <label for="model">Model</label>
+    <select id="model"></select>
+  </div>
+  <div class="row" id="cap-row" hidden>
+    <label for="cap">Per day</label>
+    <input type="number" id="cap" min="1" max="500" step="1">
+  </div>
+  <div class="row">
+    <label for="speak">Speak</label>
+    <select id="speak">
+      <option value="voice">only when I talk to it</option>
+      <option value="always">always read answers out</option>
+      <option value="never">never</option>
+    </select>
+  </div>
+  <p class="note" id="setup-note"></p>
+  <p class="note" id="usage-note"></p>
+  <p class="note" id="build-note"></p>
+  <p class="note">Either kind of key works and the page works out which on its own.
+    <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>
+    is free. <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener">OpenAI</a>
+    has no free tier, so that one only works if the account has credit on it.</p>
+  <p class="note">In AI Studio the list of keys shows a shortened version. Open the key
+    and use Copy key, or you will paste something that is not the whole key.</p>
+  <p class="note">The key is saved in this browser only. That is fine for your own demo,
+    and not how you would hand this to other people, because anyone who opens the page
+    on your computer can read it.</p>
+
+  <h2 class="again">The tools it can reach</h2>
+  <p>It is never told which one to use. It gets this list with one line about each
+     job and works the rest out. Rewrite a line in bots.js and it behaves differently,
+     with no other code touched.</p>
+  <div class="toolgrid" id="toolgrid"></div>
+</div>
 
 <main id="stream">
   <div class="col" id="col">
+
+    <div class="agent" id="agent">
+      <button class="blob" id="blob" type="button" aria-label="Tap to talk"></button>
+      <p class="status" id="status"></p>
+    </div>
 
     <div class="open-state" id="open-state">
 
@@ -295,11 +336,8 @@ input:focus, select:focus{border-color:var(--pick)}
         <div id="board-items"></div>
       </div>
 
-      <p class="lede" id="lede">Your list, and someone to keep it for you.
-         Tell it what you have to do. Ask it anything else while you are here.</p>
-
-      <p class="hint">Try one of these</p>
-      <div class="tries" id="tries"></div>
+      <p class="lede" id="lede">Say it and it goes on your list. Everything else
+         here looks something up and forgets it. This part is still here tomorrow.</p>
 
       <p class="note" id="install-nudge" hidden></p>
 
@@ -343,7 +381,7 @@ input:focus, select:focus{border-color:var(--pick)}
 // saved copy of a page for hours, so "I fixed that" and "you are looking at
 // the fix" are two different claims, and an afternoon goes on the gap between
 // them. Bump it with every change worth telling someone about.
-const BUILD = '16, 28 December';
+const BUILD = '17, 28 December';
 
 const live = BOTS.filter(b => b.on);
 
@@ -775,8 +813,7 @@ homeTab.onclick = () => {
   if (history.state && history.state.view === 'chat') history.back();
   else goHome();
 };
-document.querySelector('h1').onclick = () => homeTab.onclick();
-document.querySelector('h1').style.cursor = 'pointer';
+document.getElementById('wordmark').onclick = () => homeTab.onclick();
 
 window.addEventListener('popstate', goHome);
 history.replaceState({ view: 'home' }, '');
@@ -817,6 +854,7 @@ async function handle(question) {
   shutPanels();
   box.value = '';
   go.disabled = true;
+  mood('thinking', 'Working out who to ask');
 
   if (!history.state || history.state.view !== 'chat') {
     history.pushState({ view: 'chat' }, '');
@@ -942,6 +980,7 @@ async function handle(question) {
     turn.appendChild(el('div', 'reply err', err.message));
   } finally {
     if (said) keepTalk(question, said, lastRaw);
+    sayOutLoud(said);          // and the bubble goes back to resting
     go.disabled = false;
     scrollDown();
   }
@@ -1119,7 +1158,7 @@ document.getElementById('board-clear').onclick = () => {
     s.textContent = sub;
     label.appendChild(s);
   }
-  b.onclick = () => handle(q);
+  b.onclick = () => { shutPanels(); handle(q); };
   document.getElementById('tries').appendChild(b);
 });
 
@@ -1131,33 +1170,154 @@ document.getElementById('toolgrid').innerHTML =
 
 // ---------- saying it out loud ----------
 
-const mic = document.getElementById('mic');
+// ===========================================================================
+//  THE BUBBLE
+//  The only living thing on the page, and the only thing that moves, so that
+//  when it does move it means something. Four moods: waiting, listening,
+//  thinking, talking.
+//
+//  Deliberately not a circle with a blue glow behind it. That is what every
+//  assistant on earth already looks like, and it is the first thing anyone
+//  recognises as having been made by a machine. This is a soft shape that
+//  never quite repeats, and while you are talking it swells with how loud
+//  you are, which is the bit that makes it feel like it is really listening.
+// ===========================================================================
+
+const blob   = document.getElementById('blob');
+const status = document.getElementById('status');
+const mic    = document.getElementById('mic');
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+let hearing    = false;   // the microphone is open
+let cameByVoice = false;  // the last question was spoken, not typed
+let meter      = null;    // the loudness watcher, if it was allowed
+
+const RESTING = Speech
+  ? 'Tap the bubble and talk, or type below'
+  : 'Type below to ask it something';
+
+function mood(which, words) {
+  blob.className = 'blob' + (which === 'idle' ? '' : ' ' + which);
+  if (which !== 'listening') blob.style.setProperty('--pulse', '1');
+  status.className = 'status' + (which === 'listening' ? ' live' : '');
+  status.textContent = words !== undefined ? words : (which === 'idle' ? RESTING : '');
+}
+
+// ---------- hearing you ----------
+
+async function watchLoudness() {
+  if (meter || !navigator.mediaDevices) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const node = ctx.createAnalyser();
+    node.fftSize = 256;
+    ctx.createMediaStreamSource(stream).connect(node);
+    meter = { stream, ctx, node, data: new Uint8Array(node.frequencyBinCount) };
+    pulse();
+  } catch {
+    // No permission, or no microphone. The bubble still moves on its own,
+    // it just will not swell with your voice. Nothing else is affected.
+  }
+}
+
+function pulse() {
+  if (!meter || !hearing) return;
+  meter.node.getByteFrequencyData(meter.data);
+  let sum = 0;
+  for (const v of meter.data) sum += v;
+  const level = Math.min(1, (sum / meter.data.length) / 46);
+  blob.style.setProperty('--pulse', (1 + level * 0.34).toFixed(3));
+  requestAnimationFrame(pulse);
+}
+
+function dropMeter() {
+  if (!meter) return;
+  try { meter.stream.getTracks().forEach((tr) => tr.stop()); meter.ctx.close(); } catch {}
+  meter = null;
+}
+
 if (Speech) {
   const rec = new Speech();
   rec.lang = 'en-US';
   rec.interimResults = false;
-  let on = false;
-  const stop = () => { on = false; mic.classList.remove('on'); };
-  mic.onclick = () => {
-    if (on) { rec.stop(); stop(); }
-    else { on = true; mic.classList.add('on'); try { rec.start(); } catch { stop(); } }
+
+  const stopHearing = () => {
+    hearing = false;
+    mic.classList.remove('on');
+    dropMeter();
+    if (!blob.classList.contains('thinking') && !blob.classList.contains('talking')) mood('idle');
   };
-  rec.onresult = e => { stop(); handle(e.results[0][0].transcript); };
-  rec.onerror = stop;
-  rec.onend = stop;
+
+  const listen = () => {
+    if (hearing) { try { rec.stop(); } catch {} return stopHearing(); }
+    try { speechSynthesis.cancel(); } catch {}
+    hearing = true;
+    mic.classList.add('on');
+    mood('listening', 'Listening');
+    watchLoudness();
+    try { rec.start(); } catch { stopHearing(); }
+  };
+
+  blob.onclick = listen;
+  mic.onclick = listen;
+
+  rec.onresult = (e) => {
+    const heard = e.results[0][0].transcript;
+    cameByVoice = true;
+    stopHearing();
+    handle(heard);
+  };
+  rec.onerror = stopHearing;
+  rec.onend = stopHearing;
+
 } else {
   mic.hidden = true;
+  blob.onclick = () => box.focus();
 }
+
+// ---------- talking back ----------
+// If you spoke to it, it speaks to you. If you typed, it stays quiet, because
+// a device that reads everything aloud in a classroom gets switched off on
+// the first day. Both can be changed under settings.
+
+function sayOutLoud(text) {
+  const how = localStorage.getItem('agent_speak') || 'voice';
+  const want = how === 'always' || (how === 'voice' && cameByVoice);
+  cameByVoice = false;
+
+  if (!want || !window.speechSynthesis || !text) { mood('idle'); return; }
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(String(text).replace(/\s+/g, ' ').slice(0, 600));
+    u.rate = 1.03;
+    u.onstart = () => mood('talking', 'Speaking');
+    u.onend = () => mood('idle');
+    u.onerror = () => mood('idle');
+    speechSynthesis.speak(u);
+  } catch { mood('idle'); }
+}
+
+const speakPick = document.getElementById('speak');
+speakPick.value = localStorage.getItem('agent_speak') || 'voice';
+speakPick.onchange = () => {
+  localStorage.setItem('agent_speak', speakPick.value);
+  if (speakPick.value === 'never') { try { speechSynthesis.cancel(); } catch {} }
+};
+
+mood('idle');
 
 // ===========================================================================
 //  SETUP
 // ===========================================================================
 
-const panels = { tools:'p-tools', setup:'p-setup' };
+const panels = { ideas:'p-ideas', setup:'p-setup' };
 
 function shutPanels() {
-  Object.values(panels).forEach(id => document.getElementById(id).classList.remove('open'));
+  Object.entries(panels).forEach(([name, id]) => {
+    document.getElementById(id).classList.remove('open');
+    document.getElementById('tab-' + name).classList.remove('lit');
+  });
 }
 
 Object.keys(panels).forEach(name => {
@@ -1165,7 +1325,10 @@ Object.keys(panels).forEach(name => {
     const me = document.getElementById(panels[name]);
     const wasOpen = me.classList.contains('open');
     shutPanels();
-    if (!wasOpen) me.classList.add('open');
+    if (!wasOpen) {
+      me.classList.add('open');
+      document.getElementById('tab-' + name).classList.add('lit');
+    }
   };
 });
 
@@ -1406,7 +1569,7 @@ if (isIOS && !installed) {
              + 'Safari, then Add to Home Screen, and it opens on its own with your '
              + 'list already in it.');
   installTab.onclick = () => {
-    document.getElementById('p-tools').classList.remove('open');
+    shutPanels();
     document.getElementById('p-setup').classList.add('open');
     setupNote.className = 'note';
     setupNote.textContent = 'To put this on your home screen: tap the share button at the bottom of Safari, then Add to Home Screen.';
