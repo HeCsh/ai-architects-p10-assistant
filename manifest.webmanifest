@@ -1,6 +1,6 @@
 {
-  "name": "Switchboard",
-  "short_name": "Switchboard",
+  "name": "Orbit",
+  "short_name": "Orbit",
   "description": "Ask for anything. It works out which of its tools to use.",
   "start_url": ".",
   "scope": ".",

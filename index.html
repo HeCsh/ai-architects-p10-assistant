@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Switchboard</title>
+<title>Orbit</title>
 <meta name="description" content="Ask for anything. It works out which of its tools to use.">
 
 <!-- These five lines are what make this installable on a phone.
@@ -13,7 +13,7 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Switchboard">
+<meta name="apple-mobile-web-app-title" content="Orbit">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -284,7 +284,7 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
 <body>
 
 <header>
-  <h1 id="wordmark">Switchboard</h1>
+  <h1 id="wordmark">Orbit</h1>
   <nav>
     <button id="tab-home"    type="button" title="Back to your list" hidden>&#8962;</button>
     <button id="tab-ideas"   type="button" title="Things to ask">&#10024;</button>
@@ -408,7 +408,7 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
 // saved copy of a page for hours, so "I fixed that" and "you are looking at
 // the fix" are two different claims, and an afternoon goes on the gap between
 // them. Bump it with every change worth telling someone about.
-const BUILD = '22, 28 December';
+const BUILD = '23, 28 December';
 
 const live = BOTS.filter(b => b.on);
 
@@ -586,7 +586,7 @@ const PROVIDERS = {
 
     async models(base) {
       const d = await call(`${noSlash(base)}/models`);
-      if (!d || !Array.isArray(d.models)) throw new Error('That address answered, but not like a Switchboard server.');
+      if (!d || !Array.isArray(d.models)) throw new Error('That address answered, but not like an Orbit server.');
       return d.models;
     },
 

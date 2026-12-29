@@ -283,7 +283,7 @@ they have spent four weeks suffering without one.
 
 ### The code they write
 
-Deploy `worker/switchboard-worker.js` by following `worker/README.md`. Then
+Deploy `worker/orbit-worker.js` by following `worker/README.md`. Then
 read it, because it is short, and add one thing to it. A cap, in the worker,
 where nobody can edit it out:
 

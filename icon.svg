@@ -1,7 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Switchboard">
-  <rect width="512" height="512" rx="112" fill="#E8E6F2"/>
-  <path d="M374 150 C 292 150 268 362 146 362" fill="none" stroke="#0C6A51"
-        stroke-width="28" stroke-linecap="round"/>
-  <circle cx="374" cy="150" r="30" fill="#241B38"/>
-  <circle cx="146" cy="362" r="44" fill="#0C6A51"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Orbit">
+  <defs>
+    <linearGradient id="g" x1="12%" y1="4%" x2="88%" y2="96%">
+      <stop offset="0" stop-color="#FF8A6B"/>
+      <stop offset="48%" stop-color="#9B6CF0"/>
+      <stop offset="1" stop-color="#35C7C0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="#EEF1F5"/>
+  <ellipse cx="256" cy="256" rx="168" ry="96" fill="none" stroke="#C9CFD9"
+           stroke-width="14" transform="rotate(-28 256 256)"/>
+  <circle cx="256" cy="256" r="88" fill="url(#g)"/>
+  <circle cx="404" cy="186" r="34" fill="#1E222A"/>
 </svg>

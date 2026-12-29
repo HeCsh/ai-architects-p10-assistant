@@ -25,7 +25,7 @@ worth noticing because that is what a good design decision looks like:
 2. **Compute (Workers)** in the sidebar, then **Create**, then **Start from
    Hello World**. Give it a name. **Deploy**.
 3. **Edit code**. Delete everything in there. Paste in the whole of
-   `switchboard-worker.js` from this folder. **Deploy** again.
+   `orbit-worker.js` from this folder. **Deploy** again.
 4. **Settings**, then **Variables and Secrets**. Add a secret:
    - Name `GEMINI_KEY`
    - Value: your key from [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
@@ -36,7 +36,7 @@ worth noticing because that is what a good design decision looks like:
    - Value: the address of your page, with no slash on the end, like
      `https://yourname.github.io`
 6. Copy the worker's address. It looks like
-   `https://switchboard.yourname.workers.dev`.
+   `https://orbit.yourname.workers.dev`.
 
 ## Telling the app
 
