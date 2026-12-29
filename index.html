@@ -198,16 +198,15 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
 .job.ticked .what{color:var(--soft); text-decoration:line-through; text-decoration-thickness:1px}
 .job .when{display:block; font-size:12.5px; color:var(--soft); margin-top:2px; text-decoration:none}
 
-.brainbox{
-  background:var(--raise); border-radius:18px; padding:14px 16px;
-  box-shadow:0 1px 2px rgba(30,34,42,.05), 0 8px 24px rgba(30,34,42,.05);
+/* Everything that is not the bubble or the list says its piece quietly, in
+   one line, down here. There was a heading and two paragraphs of it before,
+   which is a lot of furniture for something nobody needs to read twice. */
+.aside{
+  font-size:12.5px; line-height:1.65; color:var(--soft); margin:26px 0 0;
+  max-width:54ch; cursor:pointer; transition:color .15s;
 }
-.brainbox h2{font-size:14px; font-weight:600; margin:0 0 6px}
-.brainbox p{font-size:13.5px; color:var(--soft); margin:0 0 10px; max-width:58ch}
-.lede{
-  font-family:var(--serif); font-size:19px; line-height:1.45; margin:0 0 20px;
-  max-width:33ch; font-variation-settings:"opsz" 22; color:var(--ink);
-}
+.aside:hover{color:var(--ink)}
+#quickkey{margin-top:4px}
 
 /* ---------- one exchange ---------- */
 .turn{margin-bottom:30px}
@@ -271,11 +270,7 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
   font-size:16px; line-height:1; display:grid; place-items:center;
 }
 .send:disabled{opacity:.35}
-.mic{
-  flex:none; width:44px; height:44px; border-radius:50%; border:0; background:var(--raise);
-  font-size:17px; box-shadow:0 1px 2px rgba(30,34,42,.06), 0 6px 18px rgba(30,34,42,.07);
-}
-.mic.on{background:linear-gradient(140deg, var(--b1), var(--b2)); color:#fff}
+
 </style>
 </head>
 <body>
@@ -362,20 +357,15 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
         <div id="board-items"></div>
       </div>
 
-      <p class="lede" id="lede">Say it and it goes on your list. Everything else
-         here looks something up and forgets it. This part is still here tomorrow.</p>
-
-      <p class="note" id="install-nudge" hidden></p>
-
-      <div class="brainbox">
-        <h2 id="brain-title"></h2>
-        <p id="brain-body"></p>
-        <div class="well" id="quickkey">
+      <div id="quickkey">
+        <div class="well">
           <label for="key2">key, or your server address</label>
           <input type="password" id="key2" placeholder="AQ.… or https://…" autocomplete="off" spellcheck="false">
         </div>
         <p class="note" id="quicknote"></p>
       </div>
+
+      <p class="aside" id="aside"></p>
     </div>
 
   </div>
@@ -387,7 +377,6 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
       <input type="text" id="box" placeholder="Ask for something" autocomplete="off" enterkeyhint="send">
       <button class="send" id="go" type="button" title="Ask">&#8599;</button>
     </div>
-    <button class="mic" id="mic" type="button" title="Say it out loud">&#127908;</button>
   </div>
 </div>
 
@@ -408,7 +397,7 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
 // saved copy of a page for hours, so "I fixed that" and "you are looking at
 // the fix" are two different claims, and an afternoon goes on the gap between
 // them. Bump it with every change worth telling someone about.
-const BUILD = '19, 28 December';
+const BUILD = '20, 28 December';
 
 const live = BOTS.filter(b => b.on);
 
@@ -1244,7 +1233,11 @@ document.getElementById('toolgrid').innerHTML =
 
 const blob   = document.getElementById('blob');
 const status = document.getElementById('status');
-const mic    = document.getElementById('mic');
+// The microphone button beside the box has gone: the bubble already does
+// that job and two ways to start talking is one too many. This keeps the
+// code that used to light it up from having to care.
+const mic = document.getElementById('mic')
+  || { classList: { add() {}, remove() {} }, set onclick(_) {}, set hidden(_) {} };
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 // ---------------------------------------------------------------------------
@@ -1502,14 +1495,30 @@ function brainText() {
        + 'setup to see what the service said.';
 }
 
+let installWords = '';
+
 function paintBrain() {
-  document.getElementById('brain-title').textContent = brainTitle();
-  document.getElementById('brain-body').textContent = brainText();
   document.getElementById('setup-what').textContent = brainText();
   // Keep the paste box in reach until a key has actually worked.
   document.getElementById('quickkey').hidden = state.ok;
   modelRow.hidden = !state.ok;
+  paintAside();
 }
+
+// One line, at the bottom, grey. Tap it and settings opens, which is where
+// anybody who cares about any of this was heading anyway.
+function paintAside() {
+  const said = [];
+  if (!state.key)          said.push('Not thinking yet. It is matching keywords until you give it a key.');
+  else if (state.checking) said.push('Checking the key.');
+  else if (state.ok)       said.push(`Thinking with ${PROVIDERS[state.provider].label}, using ${state.model}.`);
+  else                     said.push('It has a key but cannot use it yet.');
+  if (installWords) said.push(installWords);
+  aside.textContent = said.join(' ');
+}
+
+const aside = document.getElementById('aside');
+aside.onclick = () => document.getElementById('tab-setup').click();
 
 function fillModels(models) {
   modelSel.innerHTML = models.map(m =>
@@ -1652,7 +1661,7 @@ if ('serviceWorker' in navigator) {
 }
 
 const installTab = document.getElementById('tab-install');
-const nudge = document.getElementById('install-nudge');
+
 let installPrompt = null;
 
 // A list you have to open a browser and find a tab for is a list you stop
@@ -1660,16 +1669,15 @@ let installPrompt = null;
 // offer is on the front page, not buried in a menu.
 function offerInstall(words) {
   installTab.hidden = false;
-  nudge.hidden = false;
-  nudge.textContent = words;
+  installWords = words;
+  paintAside();
 }
 
 window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
   installPrompt = e;
-  offerInstall('This works as a proper app. Put it on your home screen and it opens '
-             + 'on its own, with no browser around it, and your list is there offline. '
-             + 'Tap install at the top.');
+  offerInstall('It works as a proper app: put it on your home screen with the '
+             + 'arrow at the top and it opens on its own, list and all, offline.');
 });
 
 installTab.onclick = () => {
@@ -1677,7 +1685,8 @@ installTab.onclick = () => {
     installPrompt.prompt();
     installPrompt = null;
     installTab.hidden = true;
-    nudge.hidden = true;
+    installWords = '';
+    paintAside();
   }
 };
 
@@ -1686,9 +1695,8 @@ installTab.onclick = () => {
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 if (isIOS && !installed) {
-  offerInstall('This works as a proper app. Tap the share button at the bottom of '
-             + 'Safari, then Add to Home Screen, and it opens on its own with your '
-             + 'list already in it.');
+  offerInstall('It works as a proper app: share button in Safari, then Add to '
+             + 'Home Screen, and it opens on its own, list and all, offline.');
   installTab.onclick = () => {
     shutPanels();
     document.getElementById('p-setup').classList.add('open');
