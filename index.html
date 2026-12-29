@@ -280,7 +280,7 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
   <p id="setup-what"></p>
   <div class="row">
     <label for="key">Key</label>
-    <input type="password" id="key" placeholder="paste a Google or OpenAI key" autocomplete="off" spellcheck="false">
+    <input type="password" id="key" placeholder="paste a key, or your server address" autocomplete="off" spellcheck="false">
   </div>
   <div class="row" id="model-row" hidden>
     <label for="model">Model</label>
@@ -307,9 +307,13 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
     has no free tier, so that one only works if the account has credit on it.</p>
   <p class="note">In AI Studio the list of keys shows a shortened version. Open the key
     and use Copy key, or you will paste something that is not the whole key.</p>
-  <p class="note">The key is saved in this browser only. That is fine for your own demo,
-    and not how you would hand this to other people, because anyone who opens the page
-    on your computer can read it.</p>
+  <p class="note">A key pasted here is saved in this browser only. That is fine for your
+    own demo, and not how you would hand this to other people, because anyone who opens
+    the page on your computer can read it.</p>
+  <p class="note">The other way: put the key on a small server of your own and paste
+    that server's address into the same box instead. Then there is no key in the page
+    at all, and the tools that websites refuse to show a browser start working too.
+    Ten minutes, free, no card. See <strong>worker/README.md</strong> in the repo.</p>
 
   <h2 class="again">The tools it can reach</h2>
   <p>It is never told which one to use. It gets this list with one line about each
@@ -345,7 +349,7 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
         <h2 id="brain-title"></h2>
         <p id="brain-body"></p>
         <div class="row" id="quickkey">
-          <input type="password" id="key2" placeholder="paste a Google or OpenAI key" autocomplete="off" spellcheck="false">
+          <input type="password" id="key2" placeholder="paste a key, or your server address" autocomplete="off" spellcheck="false">
         </div>
         <p class="note" id="quicknote"></p>
       </div>
@@ -381,7 +385,7 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
 // saved copy of a page for hours, so "I fixed that" and "you are looking at
 // the fix" are two different claims, and an afternoon goes on the gap between
 // them. Bump it with every change worth telling someone about.
-const BUILD = '17, 28 December';
+const BUILD = '18, 28 December';
 
 const live = BOTS.filter(b => b.on);
 
@@ -511,6 +515,8 @@ or, when you cannot help:
 // services. Worth knowing before anyone starts blaming the key.
 const FRAMED = (() => { try { return window.self !== window.top; } catch { return true; } })();
 
+const noSlash = (u) => String(u).replace(/\/+$/, '');
+
 const PROVIDERS = {
 
   google: {
@@ -541,6 +547,34 @@ const PROVIDERS = {
       const out = d.candidates && d.candidates[0];
       if (!out || !out.content) throw new Error('The model sent back nothing. It may have refused the question.');
       return out.content.parts.map((p) => p.text || '').join('');
+    },
+  },
+
+  // Not a company at all. Your own small server, from worker/README.md, which
+  // holds the key so the page does not have to. Recognised by starting with
+  // http, so the same box takes a key or a server address and nobody has to
+  // pick from a menu. Everything above this line is unchanged by its being
+  // here, which is the whole point of putting the three behind one door.
+  server: {
+    label: 'your own server',
+    free: true,
+    hint: (key) => /^https?:\/\//i.test(key),
+    where: '',
+
+    async models(base) {
+      const d = await call(`${noSlash(base)}/models`);
+      if (!d || !Array.isArray(d.models)) throw new Error('That address answered, but not like a Switchboard server.');
+      return d.models;
+    },
+
+    async ask(base, model, prompt) {
+      const d = await call(noSlash(base), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, prompt }),
+      });
+      if (!d || typeof d.text !== 'string') throw new Error('The server sent back something unexpected.');
+      return d.text;
     },
   },
 
@@ -1439,8 +1473,10 @@ async function useKey(raw, noteEl) {
       fillModels(models);
 
       noteEl.className = 'note good';
-      noteEl.textContent = `${PROVIDERS[id].label} key, and it works. `
-        + `${models.length} models on it, using ${state.model}.`;
+      noteEl.textContent = (id === 'server'
+        ? 'Talking to your own server, and no key is in this page at all.'
+        : `${PROVIDERS[id].label} key, and it works.`)
+        + ` ${models.length} models on it, using ${state.model}.`;
       paintBrain();
       return;
     } catch (e) { last = e; }
