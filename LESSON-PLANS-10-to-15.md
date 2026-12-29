@@ -1,8 +1,10 @@
 # AI Architects, Lessons 10 to 15
 
-## Project 3: a personal assistant you can install
+## Project 3: Orbit, a personal assistant you can install
 
 16 minutes teaching, 40 minutes building. Every lesson, learners write code.
+
+The starter is called Orbit. By Lesson 15 it is called whatever they call it.
 
 Starter repo: `HeCsh/ai-architects-p10-assistant`
 Live: https://hecsh.github.io/ai-architects-p10-assistant/
@@ -89,8 +91,22 @@ All of these are real, and all are in the repo's commit history.
   shortened version. Open the key itself and press Copy key.
 - **"It cannot reach the service at all."** The request never left the
   browser. Usually the page is in a preview panel rather than its own tab.
-- **It worked and now it does not.** Check the build number in settings. A
-  browser will serve yesterday's copy of a page all day.
+- **It worked and now it does not.** Check the build number in settings
+  against what is published. A browser will serve yesterday's copy of a page
+  all day without ever saying so.
+
+  Worth telling as a story, because it happened to this repo and it cost an
+  evening. The code that fetched the page said "go to the network", and it
+  looked right, but the browser quietly answered from its own cache instead.
+  So changes reached the website and stopped there. Every message during that
+  evening was a version of "did you refresh?", which was never going to work,
+  because the page looked completely normal. It was just old.
+
+  The fix is one word, `cache: 'reload'`. The lesson is the other half: the
+  app now asks the website which build is published, compares it with the
+  build it is running, and says so if they differ. **Anything that can be
+  silently wrong needs a way to tell you.** That is eight lines of code and it
+  is in `index.html` for them to read.
 
 ---
 
@@ -332,14 +348,29 @@ skill and the one most often skipped.
 | **Goal** | Your app, named, on your home screen and somebody else's |
 | **Done when** | Someone who is not you has added something to their own list in it |
 
+### Also theirs to change
+
+Three things in `index.html` that change the character of the thing more than
+any amount of code:
+
+- `RESTING`, the line under the bubble when it is waiting
+- the digest prompt, which sets how it talks
+- the three colours below, which are the bubble
+
+Have them try the voice conversation before and after changing the digest
+prompt. Tap the bubble, talk, listen to the answer. A prompt that says "sound
+like a person" and one that says "answer in one sentence" produce two
+noticeably different companions, and hearing it out loud makes that land in a
+way reading it does not.
+
 ### The code they write
 
 `manifest.webmanifest`:
 
 ```json
 {
-  "name": "Pocket",
-  "short_name": "Pocket",
+  "name": "Orbit",
+  "short_name": "Orbit",
   "theme_color": "#EEF1F5"
 }
 ```
