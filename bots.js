@@ -370,23 +370,53 @@ const BOTS = [
   },
 
   {
-    id: 'list', name: 'My list', icon: '\u{2705}', on: true, changes: true,
+    id: 'list', name: 'My list', icon: '\u{1F4CB}', on: true, changes: true,
     use: 'Jobs that need doing: putting one on the list, showing the list, or ticking '
        + 'one off. Use this and not the remembering tool whenever it is something to '
        + 'do rather than something to know. "Remember to buy milk" is a job.',
-    needs: ['action: add, show or done', 'item: what to add or tick off, if there is one'],
-    async run({ action, item }) {
-      let list = load('list', []);
+    needs: [
+      'action: add, show, done, undo or remove',
+      'item: the job itself, in the fewest words that still make sense. For '
+        + '"remind me to bring my gym kit tomorrow" the item is "bring gym kit".',
+      'when: only if they actually said one. today, tomorrow, Friday, after school. '
+        + 'Leave it out otherwise and never invent one.',
+    ],
+    async run({ action, item, when }) {
+      const list = loadList();
+      const find = (t) => t && list.find((x) =>
+        x.text.toLowerCase().includes(String(t).toLowerCase()));
+
       if (action === 'add') {
-        list.push(item); save('list', list);
-        return { text: `Added "${item}". That is ${list.length} on your list.` };
+        if (!item) return { text: 'What would you like me to put on the list?' };
+        list.push({ id: `${Date.now()}.${Math.random()}`, text: String(item).trim(),
+                    when: String(when || '').trim(), done: false });
+        saveList(list);
+        return { text: `Added "${item}"${when ? `, ${when}` : ''}. ${left(list)}` };
       }
-      if (action === 'done') {
-        list = list.filter((x) => !x.toLowerCase().includes(String(item).toLowerCase()));
-        save('list', list);
-        return { text: `Ticked off "${item}". ${list.length} left.` };
+
+      if (action === 'done' || action === 'undo') {
+        const hit = find(item);
+        if (!hit) return { text: `There is nothing on your list about "${item}".` };
+        hit.done = action === 'done';
+        saveList(list);
+        return { text: `${hit.done ? 'Ticked off' : 'Put back'} "${hit.text}". ${left(list)}` };
       }
-      return { text: list.length ? list.map((x, i) => `${i + 1}. ${x}`).join('\n') : 'Your list is empty.' };
+
+      if (action === 'remove') {
+        const hit = find(item);
+        if (!hit) return { text: `There is nothing on your list about "${item}".` };
+        saveList(list.filter((x) => x !== hit));
+        return { text: `Took "${hit.text}" off the list altogether.` };
+      }
+
+      if (!list.length) return { text: 'Your list is empty.' };
+      const todo = list.filter((x) => !x.done);
+      const ticked = list.filter((x) => x.done);
+      return { text:
+        (todo.length
+          ? todo.map((x) => `\u25CB ${x.text}${x.when ? ` (${x.when})` : ''}`).join('\n')
+          : 'Nothing left to do.')
+        + (ticked.length ? '\n\nAlready done:\n' + ticked.map((x) => `\u2713 ${x.text}`).join('\n') : '') };
     },
   },
 ];
@@ -480,6 +510,29 @@ async function bbc(topic) {
 
   return items.slice(0, 5).map((x) =>
     `\u2022 ${x.title.trim()}` + (x.when ? `\n   ${x.when.replace(/\s*[+-]\d{4}$/, '').trim()}` : ''));
+}
+
+// ---------------------------------------------------------------------------
+//  THE LIST
+//  The one thing in here that is really yours. Everything else fetches
+//  something from a website and forgets it. This is kept.
+//
+//  A job used to be stored as a plain line of text, which was fine until it
+//  needed a tick box and a when. Anything saved under the old shape still
+//  loads: throwing away somebody's list because the code moved on is not an
+//  option, and the fix is four lines.
+// ---------------------------------------------------------------------------
+function loadList() {
+  return load('list', []).map((x, i) => (typeof x === 'string'
+    ? { id: `old.${i}`, text: x, when: '', done: false }
+    : x));
+}
+
+const saveList = (l) => save('list', l);
+
+function left(l) {
+  const n = l.filter((x) => !x.done).length;
+  return n === 0 ? 'Nothing left to do.' : n === 1 ? 'One thing left.' : `${n} things left.`;
 }
 
 // Wikipedia hands back its pages in an object keyed by page number, which is

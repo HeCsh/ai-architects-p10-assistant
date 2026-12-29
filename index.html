@@ -104,6 +104,35 @@ input:focus, select:focus{border-color:var(--pick)}
 .hint{
   font-size:12.5px; color:var(--soft); margin:0 0 4px; letter-spacing:.02em;
 }
+
+/* ---------- the list ---------- */
+.board{margin-bottom:30px}
+.board-top{display:flex; align-items:baseline; justify-content:space-between; gap:12px}
+.board-top .hint{margin-bottom:6px}
+#board-clear{
+  background:none; border:0; padding:0; color:var(--soft); font-size:12.5px;
+  text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px;
+}
+#board-clear:hover{color:var(--ink)}
+.job{
+  display:grid; grid-template-columns:22px 1fr; align-items:start; gap:11px;
+  width:100%; background:none; border:0; border-bottom:1px solid var(--line);
+  padding:12px 0; text-align:left; color:var(--ink); font-size:16px;
+}
+.job:last-child{border-bottom:0}
+.job .box{
+  width:17px; height:17px; border:1.5px solid var(--soft); border-radius:5px;
+  margin-top:2px; display:grid; place-items:center; font-size:11px; color:transparent;
+  transition:background .15s, border-color .15s;
+}
+.job:hover .box{border-color:var(--pick)}
+.job.ticked .box{background:var(--pick); border-color:var(--pick); color:var(--stock)}
+.job.ticked .what{color:var(--soft); text-decoration:line-through; text-decoration-thickness:1px}
+.job .when{
+  display:block; font-size:12.5px; color:var(--soft); margin-top:2px;
+  text-decoration:none;
+}
+.job.ticked .when{text-decoration:none}
 .tries{display:block; margin-bottom:28px}
 .tries button{
   display:grid; grid-template-columns:24px 1fr; align-items:baseline; gap:11px;
@@ -257,11 +286,22 @@ input:focus, select:focus{border-color:var(--pick)}
   <div class="col" id="col">
 
     <div class="open-state" id="open-state">
-      <p class="lede">Ask for one thing. It works out which of its tools can
-         answer, calls that one, and shows you what came back.</p>
+
+      <div class="board" id="board" hidden>
+        <div class="board-top">
+          <p class="hint" id="board-count"></p>
+          <button type="button" id="board-clear" hidden>clear the ticked ones</button>
+        </div>
+        <div id="board-items"></div>
+      </div>
+
+      <p class="lede" id="lede">Your list, and someone to keep it for you.
+         Tell it what you have to do. Ask it anything else while you are here.</p>
 
       <p class="hint">Try one of these</p>
       <div class="tries" id="tries"></div>
+
+      <p class="note" id="install-nudge" hidden></p>
 
       <div class="brainbox">
         <h2 id="brain-title"></h2>
@@ -303,7 +343,7 @@ input:focus, select:focus{border-color:var(--pick)}
 // saved copy of a page for hours, so "I fixed that" and "you are looking at
 // the fix" are two different claims, and an afternoon goes on the gap between
 // them. Bump it with every change worth telling someone about.
-const BUILD = '15, 28 December';
+const BUILD = '16, 28 December';
 
 const live = BOTS.filter(b => b.on);
 
@@ -723,6 +763,7 @@ const homeTab = document.getElementById('tab-home');
 function goHome() {
   TALK.length = 0;  // going home starts a fresh conversation, not a clean screen
   col.querySelectorAll('.turn').forEach((t) => t.remove());
+  paintBoard();     // the list may have changed while you were talking
   opener.hidden = false;
   homeTab.hidden = true;
   box.value = '';
@@ -839,6 +880,7 @@ async function handle(question) {
 
     mark(route, bot, choice.why);
     const result = await bot.run(choice.args || {});
+    if (bot.changes) paintBoard();  // the list on screen keeps up by itself
 
     // The translate tool has no website behind it. It hands the job back to
     // the model, which is a second call, and worth seeing as one.
@@ -987,17 +1029,81 @@ function el(tag, cls, text) {
 
 function scrollDown() { stream.scrollTop = stream.scrollHeight; }
 
+// ---------------------------------------------------------------------------
+//  THE LIST ON SCREEN
+//  Everything else here fetches something and forgets it. This is the part
+//  that is yours and that is still there tomorrow, so it sits at the top of
+//  the page rather than waiting to be asked for.
+//
+//  Tapping a job ticks it off. That matters: an assistant you can only talk
+//  to is exhausting when all you want is to tick one thing.
+// ---------------------------------------------------------------------------
+
+function paintBoard() {
+  const list = loadList();
+  const board = document.getElementById('board');
+  const items = document.getElementById('board-items');
+  const count = document.getElementById('board-count');
+  const clear = document.getElementById('board-clear');
+
+  board.hidden = !list.length;
+  if (!list.length) return;
+
+  const todo = list.filter((x) => !x.done);
+  count.textContent = todo.length === 0 ? 'All done'
+    : todo.length === 1 ? '1 thing to do' : `${todo.length} things to do`;
+  clear.hidden = !list.some((x) => x.done);
+
+  items.textContent = '';
+  // Things still to do first, ticked ones underneath, so the top of the
+  // screen is always what is left rather than what is finished.
+  for (const job of [...todo, ...list.filter((x) => x.done)]) {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'job' + (job.done ? ' ticked' : '');
+
+    const box = document.createElement('span');
+    box.className = 'box';
+    box.textContent = '\u2713';
+
+    const what = document.createElement('span');
+    what.className = 'what';
+    what.textContent = job.text;
+    if (job.when) {
+      const w = document.createElement('span');
+      w.className = 'when';
+      w.textContent = job.when;
+      what.appendChild(w);
+    }
+
+    row.append(box, what);
+    row.onclick = () => {
+      const now = loadList();
+      const found = now.find((x) => String(x.id) === String(job.id));
+      if (found) { found.done = !found.done; saveList(now); paintBoard(); }
+    };
+    items.appendChild(row);
+  }
+}
+
+document.getElementById('board-clear').onclick = () => {
+  saveList(loadList().filter((x) => !x.done));
+  paintBoard();
+};
+
 // ---------- the examples ----------
 
 // The icon on each row is taken from the tool that should answer it, so this
 // list cannot drift out of step with bots.js. The last one is here on purpose:
 // a thing it cannot do belongs on the front page as much as a thing it can.
-[ ['pokemon', 'Is Charizard any good?'],
-  ['time',    'What time is it in Tokyo?'],
+// The list comes first, because the list is what this is for. The rest show
+// that the same box you add a job with also answers anything else.
+[ ['list',    'Remind me to bring my gym kit tomorrow'],
+  ['list',    'What is on my list?'],
   ['weather', 'Do I need a coat today?'],
   ['news',    'Any news about football?'],
-  ['lookup',  'What is a black hole?'],
   ['remember','Remember that I live in Fremont'],
+  ['lookup',  'What is a black hole?'],
   [null,      'Book me a flight to Paris', 'nothing fits this one, on purpose'],
 ].forEach(([id, q, sub]) => {
   const bot = id && live.find(b => b.id === id);
@@ -1215,6 +1321,7 @@ if (FRAMED) {
 }
 
 if (state.key) state.checking = true;
+paintBoard();
 paintBrain();
 paintUsage();
 
@@ -1261,16 +1368,33 @@ if ('serviceWorker' in navigator) {
 }
 
 const installTab = document.getElementById('tab-install');
+const nudge = document.getElementById('install-nudge');
 let installPrompt = null;
+
+// A list you have to open a browser and find a tab for is a list you stop
+// using. On the home screen next to everything else, it gets used. So the
+// offer is on the front page, not buried in a menu.
+function offerInstall(words) {
+  installTab.hidden = false;
+  nudge.hidden = false;
+  nudge.textContent = words;
+}
 
 window.addEventListener('beforeinstallprompt', e => {
   e.preventDefault();
   installPrompt = e;
-  installTab.hidden = false;
+  offerInstall('This works as a proper app. Put it on your home screen and it opens '
+             + 'on its own, with no browser around it, and your list is there offline. '
+             + 'Tap install at the top.');
 });
 
 installTab.onclick = () => {
-  if (installPrompt) { installPrompt.prompt(); installPrompt = null; installTab.hidden = true; }
+  if (installPrompt) {
+    installPrompt.prompt();
+    installPrompt = null;
+    installTab.hidden = true;
+    nudge.hidden = true;
+  }
 };
 
 // iPhone never fires that event, so it has to be told in words. Most of the
@@ -1278,7 +1402,9 @@ installTab.onclick = () => {
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 const installed = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 if (isIOS && !installed) {
-  installTab.hidden = false;
+  offerInstall('This works as a proper app. Tap the share button at the bottom of '
+             + 'Safari, then Add to Home Screen, and it opens on its own with your '
+             + 'list already in it.');
   installTab.onclick = () => {
     document.getElementById('p-tools').classList.remove('open');
     document.getElementById('p-setup').classList.add('open');
