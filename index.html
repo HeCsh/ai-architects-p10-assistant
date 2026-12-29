@@ -93,6 +93,26 @@ input[type=text], input[type=password], input[type=number], select{
 input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
 .row{display:flex; gap:8px; align-items:center; margin-bottom:8px}
 .row label{font-size:13px; color:var(--soft); flex:none; min-width:52px}
+/* A form that looks like a form is the quickest way to make something feel
+   unfinished. These are soft wells with the label tucked inside. */
+.well{
+  background:#F4F6F9; border-radius:14px; padding:10px 14px; margin-bottom:9px;
+  border:1.5px solid transparent; transition:background .15s, border-color .15s;
+}
+.well:focus-within{background:var(--raise); border-color:var(--b2)}
+.well label{
+  display:block; font-size:11.5px; color:var(--soft); letter-spacing:.04em;
+  text-transform:lowercase; margin-bottom:3px;
+}
+.well input, .well select{
+  background:transparent; border:0; padding:0; width:100%; font-size:15.5px;
+  color:var(--ink); outline:none; border-radius:0;
+}
+.well input:focus, .well select:focus{background:transparent; border:0}
+.well select{appearance:none; cursor:pointer}
+.wells{display:grid; gap:0}
+@media (min-width:520px){ .wells.two{grid-template-columns:1fr 1fr; gap:0 10px} }
+.sheet h2:first-child{margin-top:0}
 .note{font-size:13px; margin:8px 0 0; color:var(--soft)}
 .note.good{color:var(--pick)}
 .note.bad{color:var(--none)}
@@ -278,23 +298,25 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
 <div class="sheet" id="p-setup">
   <h2>Which brain it is using</h2>
   <p id="setup-what"></p>
-  <div class="row">
-    <label for="key">Key</label>
-    <input type="password" id="key" placeholder="paste a key, or your server address" autocomplete="off" spellcheck="false">
+  <div class="well">
+    <label for="key">key, or your server address</label>
+    <input type="password" id="key" placeholder="AQ.… or https://…" autocomplete="off" spellcheck="false">
   </div>
-  <div class="row" id="model-row" hidden>
-    <label for="model">Model</label>
-    <select id="model"></select>
+  <div class="wells two">
+    <div class="well" id="model-row" hidden>
+      <label for="model">model</label>
+      <select id="model"></select>
+    </div>
+    <div class="well" id="cap-row" hidden>
+      <label for="cap">questions a day</label>
+      <input type="number" id="cap" min="1" max="500" step="1">
+    </div>
   </div>
-  <div class="row" id="cap-row" hidden>
-    <label for="cap">Per day</label>
-    <input type="number" id="cap" min="1" max="500" step="1">
-  </div>
-  <div class="row">
-    <label for="speak">Speak</label>
+  <div class="well">
+    <label for="speak">reading answers out loud</label>
     <select id="speak">
       <option value="voice">only when I talk to it</option>
-      <option value="always">always read answers out</option>
+      <option value="always">always</option>
       <option value="never">never</option>
     </select>
   </div>
@@ -348,8 +370,9 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
       <div class="brainbox">
         <h2 id="brain-title"></h2>
         <p id="brain-body"></p>
-        <div class="row" id="quickkey">
-          <input type="password" id="key2" placeholder="paste a key, or your server address" autocomplete="off" spellcheck="false">
+        <div class="well" id="quickkey">
+          <label for="key2">key, or your server address</label>
+          <input type="password" id="key2" placeholder="AQ.… or https://…" autocomplete="off" spellcheck="false">
         </div>
         <p class="note" id="quicknote"></p>
       </div>
@@ -385,7 +408,7 @@ input:focus, select:focus{border-color:var(--pick); background:var(--raise)}
 // saved copy of a page for hours, so "I fixed that" and "you are looking at
 // the fix" are two different claims, and an afternoon goes on the gap between
 // them. Bump it with every change worth telling someone about.
-const BUILD = '18, 28 December';
+const BUILD = '19, 28 December';
 
 const live = BOTS.filter(b => b.on);
 
@@ -888,6 +911,7 @@ async function handle(question) {
   shutPanels();
   box.value = '';
   go.disabled = true;
+  working = true;
   mood('thinking', 'Working out who to ask');
 
   if (!history.state || history.state.view !== 'chat') {
@@ -1013,8 +1037,9 @@ async function handle(question) {
     if (route.classList.contains('wait')) markFailed(route);
     turn.appendChild(el('div', 'reply err', err.message));
   } finally {
+    working = false;
     if (said) keepTalk(question, said, lastRaw);
-    sayOutLoud(said);          // and the bubble goes back to resting
+    sayOutLoud(said);          // which also starts listening again, in a chat
     go.disabled = false;
     scrollDown();
   }
@@ -1222,9 +1247,25 @@ const status = document.getElementById('status');
 const mic    = document.getElementById('mic');
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-let hearing    = false;   // the microphone is open
-let cameByVoice = false;  // the last question was spoken, not typed
-let meter      = null;    // the loudness watcher, if it was allowed
+// ---------------------------------------------------------------------------
+//  TALKING TO IT
+//
+//  Tapping the bubble does not ask one question. It starts a conversation:
+//  it listens, you say something, it answers out loud, and then it listens
+//  again, until you tap the bubble to stop. One tap at the start and one at
+//  the end, and nothing in between, which is the only way a voice assistant
+//  is ever pleasant to use.
+//
+//  What it is hearing goes into the text box as you speak. Two reasons.
+//  You can see whether it heard you properly, which is most of the
+//  frustration gone, and if it got a word wrong you can stop, fix it and
+//  send it yourself.
+// ---------------------------------------------------------------------------
+
+let chatting = false;   // in a back and forth
+let hearing  = false;   // the microphone is open right now
+let working  = false;   // a question is being answered
+let meter    = null;    // the loudness watcher, if it was allowed
 
 const RESTING = Speech
   ? 'Tap the bubble and talk, or type below'
@@ -1237,7 +1278,7 @@ function mood(which, words) {
   status.textContent = words !== undefined ? words : (which === 'idle' ? RESTING : '');
 }
 
-// ---------- hearing you ----------
+// ---------- the bubble swelling with your voice ----------
 
 async function watchLoudness() {
   if (meter || !navigator.mediaDevices) return;
@@ -1250,8 +1291,8 @@ async function watchLoudness() {
     meter = { stream, ctx, node, data: new Uint8Array(node.frequencyBinCount) };
     pulse();
   } catch {
-    // No permission, or no microphone. The bubble still moves on its own,
-    // it just will not swell with your voice. Nothing else is affected.
+    // No permission, or no microphone. The bubble still moves on its own and
+    // everything else works. Nothing here is worth an error message.
   }
 }
 
@@ -1274,63 +1315,107 @@ function dropMeter() {
 if (Speech) {
   const rec = new Speech();
   rec.lang = 'en-US';
-  rec.interimResults = false;
+  rec.interimResults = true;   // so the box fills in as you speak
+  rec.continuous = false;      // one turn at a time, restarted by hand, which
+                               // every browser handles better than continuous
 
-  const stopHearing = () => {
-    hearing = false;
-    mic.classList.remove('on');
-    dropMeter();
-    if (!blob.classList.contains('thinking') && !blob.classList.contains('talking')) mood('idle');
-  };
-
-  const listen = () => {
-    if (hearing) { try { rec.stop(); } catch {} return stopHearing(); }
+  function listenNow() {
+    if (hearing || working) return;
     try { speechSynthesis.cancel(); } catch {}
     hearing = true;
     mic.classList.add('on');
-    mood('listening', 'Listening');
+    mood('listening', 'Listening. Tap the bubble to stop.');
     watchLoudness();
-    try { rec.start(); } catch { stopHearing(); }
-  };
+    try { rec.start(); } catch { hearing = false; mic.classList.remove('on'); }
+  }
 
-  blob.onclick = listen;
-  mic.onclick = listen;
+  function stopHearing() {
+    hearing = false;
+    mic.classList.remove('on');
+    dropMeter();
+    try { rec.stop(); } catch {}
+  }
+
+  function startChat() { chatting = true; box.value = ''; listenNow(); }
+
+  function endChat() {
+    chatting = false;
+    stopHearing();
+    try { speechSynthesis.cancel(); } catch {}
+    if (!working) mood('idle');
+  }
+
+  window.listenAgain = () => { if (chatting) listenNow(); else mood('idle'); };
+  window.inAChat = () => chatting;
 
   rec.onresult = (e) => {
-    const heard = e.results[0][0].transcript;
-    cameByVoice = true;
-    stopHearing();
-    handle(heard);
+    let settled = '', guess = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) settled += r[0].transcript;
+      else guess += r[0].transcript;
+    }
+    // What it thinks it heard, live, so you can see it getting it wrong.
+    box.value = (settled || guess).trim();
+    if (settled.trim()) {
+      stopHearing();
+      handle(settled.trim());
+    }
   };
-  rec.onerror = stopHearing;
-  rec.onend = stopHearing;
+
+  rec.onerror = (e) => {
+    // Silence is not a failure. In a conversation it just means your turn
+    // has not started yet, so it waits and listens again.
+    if (e.error === 'no-speech' && chatting) return;
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      chatting = false;
+      mood('idle', 'I cannot hear you without permission for the microphone.');
+    }
+    stopHearing();
+  };
+
+  rec.onend = () => {
+    hearing = false;
+    mic.classList.remove('on');
+    dropMeter();
+    if (chatting && !working) setTimeout(() => { if (chatting && !working) listenNow(); }, 300);
+    else if (!working && !chatting) mood('idle');
+  };
+
+  blob.onclick = () => (chatting ? endChat() : startChat());
+  mic.onclick  = () => (chatting ? endChat() : startChat());
 
 } else {
   mic.hidden = true;
   blob.onclick = () => box.focus();
+  window.listenAgain = () => mood('idle');
+  window.inAChat = () => false;
 }
 
 // ---------- talking back ----------
-// If you spoke to it, it speaks to you. If you typed, it stays quiet, because
-// a device that reads everything aloud in a classroom gets switched off on
-// the first day. Both can be changed under settings.
+// Spoken to, it speaks. Typed at, it stays quiet, because a device that reads
+// everything out loud in a classroom gets switched off on the first day. In a
+// conversation it always speaks, since that is what a conversation is.
 
 function sayOutLoud(text) {
   const how = localStorage.getItem('agent_speak') || 'voice';
-  const want = how === 'always' || (how === 'voice' && cameByVoice);
+  const want = how !== 'never'
+    && (how === 'always' || inAChat() || cameByVoice);
   cameByVoice = false;
 
-  if (!want || !window.speechSynthesis || !text) { mood('idle'); return; }
+  if (!want || !window.speechSynthesis || !text) { listenAgain(); return; }
   try {
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(String(text).replace(/\s+/g, ' ').slice(0, 600));
     u.rate = 1.03;
-    u.onstart = () => mood('talking', 'Speaking');
-    u.onend = () => mood('idle');
-    u.onerror = () => mood('idle');
+    u.onstart = () => mood('talking', inAChat() ? 'Speaking. Tap the bubble to stop.' : 'Speaking');
+    u.onend   = () => listenAgain();
+    u.onerror = () => listenAgain();
     speechSynthesis.speak(u);
-  } catch { mood('idle'); }
+  } catch { listenAgain(); }
 }
+
+let cameByVoice = false;
 
 const speakPick = document.getElementById('speak');
 speakPick.value = localStorage.getItem('agent_speak') || 'voice';
